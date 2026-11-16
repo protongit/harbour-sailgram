@@ -60,6 +60,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
     Q_PROPERTY(QVariantList chatFolders READ chatFolders NOTIFY chatFoldersChanged)
+    Q_PROPERTY(QVariantList storyChats READ storyChats NOTIFY storiesChanged)
     Q_PROPERTY(QVariantList botKeyboard READ botKeyboard NOTIFY botKeyboardChanged)
     Q_PROPERTY(QString botKeyboardPlaceholder READ botKeyboardPlaceholder NOTIFY botKeyboardChanged)
 
@@ -255,6 +256,12 @@ public:
     QVariantList chatFolders();
     Q_INVOKABLE void setChatFolderFilter(int folderId);
 
+    // ---- stories ----
+    QVariantList storyChats();
+    Q_INVOKABLE void loadStories(qint64 chatId);
+    Q_INVOKABLE void postStory(const QString &photoPath, const QString &caption, int privacy, int activePeriod);
+    Q_INVOKABLE void deleteStory(qint64 chatId, int storyId);
+
     // ---- internal access for models ----
     QJsonObject chatObject(qint64 chatId) const { return m_chats.value(chatId); }
     QJsonObject userObject(qint64 userId) const { return m_users.value(userId); }
@@ -299,6 +306,9 @@ signals:
     void typingTextChanged();
     void botKeyboardChanged();
     void chatFoldersChanged();
+    void storiesChanged();
+    void storiesReady(qint64 chatId, const QVariantList &storyList);
+    void storyPosted();
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -376,6 +386,7 @@ private:
     QHash<qint64, QJsonObject> m_supergroups;
     QHash<QString, QJsonObject> m_options;
     QHash<qint64, QJsonObject> m_fullInfoCache;
+    QHash<qint64, QJsonObject> m_activeStories;
     QSet<qint64> m_requestedUsers;
     QSet<qint64> m_requestedChats;
     QSet<int> m_downloadingFiles;

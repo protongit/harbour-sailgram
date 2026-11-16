@@ -64,6 +64,61 @@ Page {
                     }
                 }
             }
+            // stories tray
+            SilicaListView {
+                id: storyTray
+                width: parent.width
+                height: tg.storyChats.length > 0 ? Theme.itemSizeLarge + Theme.paddingMedium : 0
+                visible: tg.storyChats.length > 0
+                orientation: ListView.Horizontal
+                model: tg.storyChats
+                clip: true
+                spacing: Theme.paddingSmall
+                leftMargin: Theme.horizontalPageMargin
+                rightMargin: Theme.horizontalPageMargin
+
+                delegate: Item {
+                    width: Theme.itemSizeMedium
+                    height: storyTray.height
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 2
+                        Rectangle {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Theme.itemSizeSmall + 6
+                            height: width
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 3
+                            border.color: modelData.hasUnread ? Theme.highlightColor : Theme.secondaryColor
+                            Avatar {
+                                anchors.centerIn: parent
+                                size: Theme.itemSizeSmall - 4
+                                photoPath: modelData.photoPath
+                                initials: modelData.initials
+                                colorIndex: modelData.avatarColor
+                            }
+                        }
+                        Label {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Theme.itemSizeMedium
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData.isOwn ? "Tú" : modelData.title
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.secondaryColor
+                        }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: pageStack.push(Qt.resolvedUrl("StoryViewerPage.qml"), {
+                            chatId: modelData.chatId,
+                            chatTitle: modelData.title
+                        })
+                    }
+                }
+            }
         }
 
         PullDownMenu {
@@ -75,6 +130,10 @@ Page {
             MenuItem {
                 text: "Contactos"
                 onClicked: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"))
+            }
+            MenuItem {
+                text: "Historias"
+                onClicked: pageStack.push(Qt.resolvedUrl("StoriesPage.qml"))
             }
             MenuItem {
                 text: "Nuevo mensaje / grupo"

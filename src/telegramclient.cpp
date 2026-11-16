@@ -14,6 +14,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QSharedPointer>
 
 #include <algorithm>
 
@@ -826,6 +827,18 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
     } else if (type == QLatin1String("updateChatFolders")) {
         m_options.insert(QStringLiteral("chat_folders"), QJsonObject{{QStringLiteral("folders"), u.value(QStringLiteral("chat_folders"))}});
         emit chatFoldersChanged();
+    } else if (type == QLatin1String("updateChatActiveStories")) {
+        const QJsonObject as = u.value(QStringLiteral("active_stories")).toObject();
+        const qint64 chatId = as.value(QStringLiteral("chat_id")).toVariant().toLongLong();
+        if (as.value(QStringLiteral("stories")).toArray().isEmpty())
+            m_activeStories.remove(chatId);
+        else
+            m_activeStories.insert(chatId, as);
+        emit storiesChanged();
+    } else if (type == QLatin1String("updateStory")) {
+        emit storiesChanged();
+    } else if (type == QLatin1String("updateStoryDeleted")) {
+        emit storiesChanged();
     }
 }
 
@@ -3428,6 +3441,152 @@ void TelegramClient::setChatFolderFilter(int folderId)
 // Headless self-test against the Telegram TEST datacenter.
 // Test accounts: phone 99966XYYYY, code 11111 (no real SMS involved).
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Stories
+// ---------------------------------------------------------------------------
+
+QVariantList TelegramClient::storyChats()
+{
+    QVariantList list;
+    for (auto it = m_activeStories.constBegin(); it != m_activeStories.constEnd(); ++it) {
+        const QJsonObject as = it.value();
+        const QJsonArray stories = as.value(QStringLiteral("stories")).toArray();
+        if (stories.isEmpty())
+            continue;
+        const qint64 chatId = it.key();
+        QVariantMap e;
+        e.insert(QStringLiteral("chatId"), chatId);
+        e.insert(QStringLiteral("title"), m_chats.value(chatId).value(QStringLiteral("title")).toString());
+        const int fid = m_chats.value(chatId).value(QStringLiteral("photo")).toObject()
+                .value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+        if (fid) {
+            ensureFileDownloaded(fid, 1);
+            e.insert(QStringLiteral("photoPath"), filePath(fid));
+        } else {
+            e.insert(QStringLiteral("photoPath"), QString());
+        }
+        e.insert(QStringLiteral("initials"), chatInitials(e.value(QStringLiteral("title")).toString()));
+        e.insert(QStringLiteral("avatarColor"), avatarColor(e.value(QStringLiteral("title")).toString()));
+        e.insert(QStringLiteral("storyCount"), stories.size());
+        int maxId = 0;
+        for (const QJsonValue &v : stories)
+            maxId = qMax(maxId, v.toObject().value(QStringLiteral("story_id")).toInt());
+        e.insert(QStringLiteral("hasUnread"), maxId > as.value(QStringLiteral("max_read_story_id")).toInt());
+        e.insert(QStringLiteral("order"), as.value(QStringLiteral("order")).toString().toLongLong());
+        e.insert(QStringLiteral("isOwn"), chatId == m_myId || m_chats.value(chatId).value(QStringLiteral("type")).toObject().value(QStringLiteral("user_id")).toVariant().toLongLong() == m_myId);
+        list.append(e);
+    }
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("order")).toLongLong() > b.toMap().value(QStringLiteral("order")).toLongLong();
+    });
+    return list;
+}
+
+void TelegramClient::loadStories(qint64 chatId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("getChatActiveStories"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    sendRequest(req, [this, chatId](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("chatActiveStories"))
+            return;
+        const QJsonArray infos = resp.value(QStringLiteral("stories")).toArray();
+        if (infos.isEmpty()) {
+            emit storiesReady(chatId, QVariantList());
+            return;
+        }
+        // Fetch each story's content; collect when all arrive.
+        auto collected = QSharedPointer<QVariantList>::create();
+        auto remaining = QSharedPointer<int>::create(infos.size());
+        for (const QJsonValue &v : infos) {
+            const int storyId = v.toObject().value(QStringLiteral("story_id")).toInt();
+            QJsonObject sreq = makeRequest(QStringLiteral("getStory"));
+            sreq.insert(QStringLiteral("story_poster_chat_id"), chatId);
+            sreq.insert(QStringLiteral("story_id"), storyId);
+            sreq.insert(QStringLiteral("only_local"), false);
+            sendRequest(sreq, [this, chatId, collected, remaining](const QJsonObject &sresp) {
+                if (sresp.value(QStringLiteral("@type")).toString() == QLatin1String("story")) {
+                    const QJsonObject story = sresp;
+                    const QJsonObject content = story.value(QStringLiteral("content")).toObject();
+                    const QString ct = content.value(QStringLiteral("@type")).toString();
+                    QVariantMap e;
+                    e.insert(QStringLiteral("id"), story.value(QStringLiteral("id")).toInt());
+                    e.insert(QStringLiteral("date"), story.value(QStringLiteral("date")).toVariant().toLongLong());
+                    e.insert(QStringLiteral("caption"), story.value(QStringLiteral("caption")).toObject().value(QStringLiteral("text")).toString());
+                    e.insert(QStringLiteral("canBeDeleted"), story.value(QStringLiteral("can_be_deleted")).toBool());
+                    e.insert(QStringLiteral("contentType"), ct == QLatin1String("storyContentPhoto") ? QStringLiteral("photo") : QStringLiteral("video"));
+                    int fid = 0;
+                    if (ct == QLatin1String("storyContentPhoto")) {
+                        const QJsonArray sizes = content.value(QStringLiteral("photo")).toObject().value(QStringLiteral("sizes")).toArray();
+                        if (!sizes.isEmpty())
+                            fid = sizes.last().toObject().value(QStringLiteral("photo")).toObject().value(QStringLiteral("id")).toInt();
+                    } else {
+                        fid = content.value(QStringLiteral("video")).toObject().value(QStringLiteral("video")).toObject().value(QStringLiteral("id")).toInt();
+                    }
+                    if (fid) {
+                        ensureFileDownloaded(fid, 3);
+                        e.insert(QStringLiteral("fileId"), fid);
+                        e.insert(QStringLiteral("filePath"), filePath(fid));
+                    }
+                    collected->append(e);
+                }
+                (*remaining)--;
+                if (*remaining == 0) {
+                    std::sort(collected->begin(), collected->end(), [](const QVariant &a, const QVariant &b) {
+                        return a.toMap().value(QStringLiteral("id")).toInt() < b.toMap().value(QStringLiteral("id")).toInt();
+                    });
+                    emit storiesReady(chatId, *collected);
+                }
+            });
+        }
+    });
+}
+
+void TelegramClient::postStory(const QString &photoPath, const QString &caption, int privacy, int activePeriod)
+{
+    if (!m_myId)
+        return;
+    QJsonObject chatReq = makeRequest(QStringLiteral("createPrivateChat"));
+    chatReq.insert(QStringLiteral("user_id"), m_myId);
+    chatReq.insert(QStringLiteral("force"), false);
+    sendRequest(chatReq, [this, photoPath, caption, privacy, activePeriod](const QJsonObject &chatResp) {
+        if (chatResp.value(QStringLiteral("@type")).toString() != QLatin1String("chat"))
+            return;
+        const qint64 chatId = chatResp.value(QStringLiteral("id")).toVariant().toLongLong();
+        QJsonObject req = makeRequest(QStringLiteral("postStory"));
+        req.insert(QStringLiteral("chat_id"), chatId);
+        req.insert(QStringLiteral("content"), QJsonObject{
+            {QStringLiteral("@type"), QStringLiteral("inputStoryContentPhoto")},
+            {QStringLiteral("photo"), inputFile(photoPath)}});
+        req.insert(QStringLiteral("caption"), QJsonObject{{QStringLiteral("text"), caption}});
+        QString privacyType = QStringLiteral("storyPrivacySettingsEveryone");
+        if (privacy == 1) privacyType = QStringLiteral("storyPrivacySettingsContacts");
+        else if (privacy == 2) privacyType = QStringLiteral("storyPrivacySettingsCloseFriends");
+        req.insert(QStringLiteral("privacy_settings"), QJsonObject{{QStringLiteral("@type"), privacyType}});
+        req.insert(QStringLiteral("active_period"), activePeriod > 0 ? activePeriod : 86400);
+        req.insert(QStringLiteral("is_posted_to_chat_page"), false);
+        req.insert(QStringLiteral("protect_content"), false);
+        sendRequest(req, [this](const QJsonObject &resp) {
+            if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("story"))
+                emit storyPosted();
+            else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+                emit operationFailed(QStringLiteral("postStory"), resp.value(QStringLiteral("message")).toString());
+        });
+    });
+}
+
+void TelegramClient::deleteStory(qint64 chatId, int storyId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("deleteStory"));
+    req.insert(QStringLiteral("story_poster_chat_id"), chatId);
+    req.insert(QStringLiteral("story_id"), storyId);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok"))
+            emit storiesChanged();
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("deleteStory"), resp.value(QStringLiteral("message")).toString());
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Headless self-test.
