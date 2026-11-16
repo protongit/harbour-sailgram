@@ -42,7 +42,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Eliminar (para mí / para todos) | ✅ | |
 | Reenviar | ✅ | ForwardPage |
 | Fijar mensajes | ✅ | |
-| Reacciones | 🔶 | Enviar ✅; falta mostrar reacciones existentes en burbuja |
+| Reacciones | ✅ | Enviar y mostrar; pulsar para alternar |
 | Mensajes programados | ⬜ | TDLib scheduling_state soportado |
 | Envío silencioso | ⬜ | |
 | Previsualización de enlaces | ✅ | web_page |
@@ -113,7 +113,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Chats y contactos | ✅ | |
 | Usuarios/canales públicos (@usuario, t.me) | ✅ | searchPublicChat |
 | Mensajes globales | ✅ | searchMessages |
-| Mensajes dentro de un chat | 🔶 | backend ✅; UI ⬜ |
+| Mensajes dentro de un chat | ✅ | Búsqueda en ChatPage + salto al mensaje |
 | Filtros (fotos, vídeos, enlaces…) | ⬜ | TDLib filters |
 
 ## Perfil y ajustes

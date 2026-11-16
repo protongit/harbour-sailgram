@@ -13,6 +13,7 @@ Page {
     property real chatId: 0
     property real editingMessageId: 0
     property bool pickingAttachment: false
+    property bool searchMode: false
 
     onStatusChanged: {
         if (status === PageStatus.Active && chatId !== 0) {
@@ -90,20 +91,54 @@ Page {
     }
 
     // ---- header ----
-    PageHeader {
-        id: header
-        title: tg.currentChatTitle
-        description: tg.currentChatStatus
-        MouseArea {
-            anchors.fill: parent
-            onClicked: chatPage.openInfo()
+    Column {
+        id: topArea
+        width: parent.width
+
+        PageHeader {
+            id: header
+            title: tg.currentChatTitle
+            description: tg.currentChatStatus
+            MouseArea {
+                anchors.fill: parent
+                onClicked: chatPage.openInfo()
+            }
         }
+
+        SearchField {
+            id: chatSearchField
+            width: parent.width
+            visible: chatPage.searchMode
+            placeholderText: "Buscar en este chat"
+            EnterKey.iconSource: "image://theme/icon-m-search"
+            EnterKey.onClicked: tg.searchInChat(text)
+            onTextChanged: {
+                if (text.length === 0)
+                    tg.searchInChat("")
+            }
+        }
+    }
+
+    IconButton {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: Theme.paddingMedium
+        anchors.rightMargin: Theme.horizontalPageMargin
+        icon.source: chatPage.searchMode ? "image://theme/icon-m-close" : "image://theme/icon-m-search"
+        onClicked: {
+            chatPage.searchMode = !chatPage.searchMode
+            if (chatPage.searchMode)
+                chatSearchField.forceActiveFocus()
+            else
+                tg.searchInChat("")
+        }
+        z: 5
     }
 
     // ---- messages ----
     SilicaListView {
         id: messageList
-        anchors.top: header.bottom
+        anchors.top: topArea.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: composeArea.top
@@ -132,6 +167,68 @@ Page {
             anchors.topMargin: Theme.paddingMedium
             running: tg.loadingHistory
             size: BusyIndicatorSize.Small
+        }
+    }
+
+    // ---- in-chat search results overlay ----
+    Rectangle {
+        anchors.fill: messageList
+        visible: chatPage.searchMode && chatSearchField.text !== ""
+        color: Theme.rgba(Theme.highlightBackgroundColor, 0.97)
+        z: 8
+
+        SilicaListView {
+            anchors.fill: parent
+            model: tg.searchMessages
+            clip: true
+            header: SectionHeader { text: "Resultados" }
+            delegate: ListItem {
+                width: parent.width
+                contentHeight: Theme.itemSizeMedium
+                property var msgInfo: tg.messageInfo(model.messageId)
+                onClicked: {
+                    var mid = model.messageId
+                    chatPage.searchMode = false
+                    tg.searchInChat("")
+                    tg.jumpToMessage(mid)
+                    jumpTimer.pendingId = mid
+                    jumpTimer.restart()
+                }
+                Column {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    anchors.verticalCenter: parent.verticalCenter
+                    Label {
+                        width: parent.width
+                        text: model.senderName + " · " + tg.formatDate(model.date)
+                        color: Theme.highlightColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                    }
+                    Label {
+                        width: parent.width
+                        text: model.text !== "" ? model.text : model.mediaCaption
+                        truncationMode: TruncationMode.Fade
+                        color: highlighted ? Theme.highlightColor : Theme.primaryColor
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
+            }
+            ViewPlaceholder {
+                enabled: tg.searchMessages.count === 0
+                text: "Sin resultados"
+            }
+            VerticalScrollDecorator {}
+        }
+    }
+
+    Timer {
+        id: jumpTimer
+        interval: 400
+        property real pendingId: 0
+        onTriggered: {
+            var row = tg.messages.rowOf(pendingId)
+            if (row >= 0)
+                messageList.positionViewAtIndex(row, ListView.Center)
         }
     }
 

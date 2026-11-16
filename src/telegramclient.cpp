@@ -1924,6 +1924,35 @@ void TelegramClient::searchInChat(const QString &query)
     });
 }
 
+void TelegramClient::jumpToMessage(qint64 messageId)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("getChatHistory"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("from_message_id"), messageId);
+    req.insert(QStringLiteral("offset"), -25);
+    req.insert(QStringLiteral("limit"), 50);
+    req.insert(QStringLiteral("only_local"), false);
+    const qint64 requestedChat = m_currentChatId;
+    sendRequest(req, [this, requestedChat](const QJsonObject &resp) {
+        if (requestedChat != m_currentChatId)
+            return;
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("messages"))
+            return;
+        const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
+        QVector<qint64> ids;
+        for (const QJsonValue &v : msgs) {
+            const QJsonObject m = v.toObject();
+            processMessage(m, false);
+            ids.append(m.value(QStringLiteral("id")).toVariant().toLongLong());
+        }
+        m_messages.setMessages(ids);
+        m_hasMoreHistory = true;
+        emit hasMoreHistoryChanged();
+    });
+}
+
 void TelegramClient::searchPublicChat(const QString &username)
 {
     QString name = username.trimmed();

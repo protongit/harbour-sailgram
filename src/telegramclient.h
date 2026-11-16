@@ -171,6 +171,7 @@ public:
     // ---- search ----
     Q_INVOKABLE void search(const QString &query);
     Q_INVOKABLE void searchInChat(const QString &query);
+    Q_INVOKABLE void jumpToMessage(qint64 messageId);
     Q_INVOKABLE void searchPublicChat(const QString &username);
     Q_INVOKABLE void clearSearch();
 

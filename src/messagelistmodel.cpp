@@ -410,6 +410,24 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         return true;
     case IsPinnedRole:
         return msg.value(QStringLiteral("is_pinned")).toBool();
+    case ReactionsRole: {
+        const QJsonArray reactions = msg.value(QStringLiteral("interaction_info")).toObject()
+                .value(QStringLiteral("reactions")).toObject().value(QStringLiteral("reactions")).toArray();
+        QVariantList list;
+        for (const QJsonValue &v : reactions) {
+            const QJsonObject r = v.toObject();
+            const QJsonObject rt = r.value(QStringLiteral("type")).toObject();
+            QVariantMap e;
+            if (rt.value(QStringLiteral("@type")).toString() == QLatin1String("reactionTypeEmoji"))
+                e.insert(QStringLiteral("emoji"), rt.value(QStringLiteral("emoji")).toString());
+            else
+                e.insert(QStringLiteral("emoji"), QStringLiteral("⭐"));
+            e.insert(QStringLiteral("count"), r.value(QStringLiteral("total_count")).toInt());
+            e.insert(QStringLiteral("isChosen"), r.value(QStringLiteral("is_chosen")).toBool());
+            list.append(e);
+        }
+        return list;
+    }
     default:
         return QVariant();
     }
@@ -472,6 +490,7 @@ QHash<int, QByteArray> MessageListModel::roleNames() const
     roles[AuthorSignatureRole] = "authorSignature";
     roles[HasTimestampRole] = "hasTimestamp";
     roles[IsPinnedRole] = "isPinned";
+    roles[ReactionsRole] = "reactions";
     return roles;
 }
 

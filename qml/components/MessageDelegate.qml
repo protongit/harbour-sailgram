@@ -194,6 +194,34 @@ Item {
                         }
                     }
 
+                    // reactions
+                    Flow {
+                        visible: model.reactions.length > 0
+                        width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
+                        height: childrenRect.height
+                        spacing: Theme.paddingSmall / 2
+                        Repeater {
+                            model: model.reactions
+                            delegate: Rectangle {
+                                width: reactionLabel.implicitWidth + Theme.paddingMedium
+                                height: reactionLabel.implicitHeight + Theme.paddingSmall / 2
+                                radius: height / 2
+                                color: modelData.isChosen ? Theme.rgba(Theme.highlightColor, 0.4) : Theme.rgba(Theme.secondaryColor, 0.2)
+                                Label {
+                                    id: reactionLabel
+                                    anchors.centerIn: parent
+                                    text: modelData.emoji + " " + modelData.count
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    color: Theme.primaryColor
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: tg.addReaction(delegate.model.messageId, modelData.emoji)
+                                }
+                            }
+                        }
+                    }
+
                     // caption for media
                     Label {
                         visible: model.mediaCaption !== "" && ctype !== "text"

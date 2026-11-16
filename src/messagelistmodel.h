@@ -69,7 +69,8 @@ public:
         IsSpoilerRole,
         AuthorSignatureRole,
         HasTimestampRole,
-        IsPinnedRole
+        IsPinnedRole,
+        ReactionsRole
     };
 
     explicit MessageListModel(TelegramClient *client, QObject *parent = nullptr);
