@@ -194,6 +194,42 @@ Item {
                         }
                     }
 
+                    // inline bot keyboard
+                    Column {
+                        visible: model.inlineKeyboard.length > 0
+                        width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
+                        spacing: Theme.paddingSmall / 2
+                        Repeater {
+                            model: model.inlineKeyboard
+                            delegate: Row {
+                                id: inlineRow
+                                property var rowData: modelData
+                                spacing: Theme.paddingSmall / 2
+                                width: parent.width
+                                Repeater {
+                                    model: inlineRow.rowData
+                                    delegate: Button {
+                                        text: modelData.text
+                                        height: Theme.itemSizeExtraSmall
+                                        width: (inlineRow.width - (inlineRow.rowData.length - 1) * Theme.paddingSmall / 2) / inlineRow.rowData.length
+                                        onClicked: {
+                                            var t = modelData.type
+                                            if (t === "inlineKeyboardButtonTypeUrl" || t === "inlineKeyboardButtonTypeLoginUrl" || t === "inlineKeyboardButtonTypeWebApp") {
+                                                Qt.openUrlExternally(modelData.url)
+                                            } else if (t === "inlineKeyboardButtonTypeCallback" || t === "inlineKeyboardButtonTypeCallbackWithPassword") {
+                                                tg.pressInlineButton(delegate.model.messageId, modelData.data)
+                                            } else if (t === "inlineKeyboardButtonTypeCopyText") {
+                                                tg.copyToClipboard(modelData.copyText)
+                                            } else if (t === "inlineKeyboardButtonTypeUser") {
+                                                chatPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: modelData.userId })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // reactions
                     Flow {
                         visible: model.reactions.length > 0

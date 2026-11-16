@@ -194,6 +194,10 @@ Page {
                         tg.closeChat()
                     }
                 }
+                MenuItem {
+                    text: "Marcar como no leído"
+                    onClicked: tg.toggleMarkedAsUnread(model.chatId)
+                }
             }
         }
 

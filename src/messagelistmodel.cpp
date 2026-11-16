@@ -428,6 +428,32 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         }
         return list;
     }
+    case InlineKeyboardRole: {
+        const QJsonObject markup = msg.value(QStringLiteral("reply_markup")).toObject();
+        if (markup.value(QStringLiteral("@type")).toString() != QLatin1String("replyMarkupInlineKeyboard"))
+            return QVariantList();
+        QVariantList rows;
+        const QJsonArray rowsArr = markup.value(QStringLiteral("rows")).toArray();
+        for (const QJsonValue &rv : rowsArr) {
+            QVariantList buttons;
+            const QJsonArray rowArr = rv.toArray();
+            for (const QJsonValue &bv : rowArr) {
+                const QJsonObject b = bv.toObject();
+                const QJsonObject bt = b.value(QStringLiteral("type")).toObject();
+                const QString btt = bt.value(QStringLiteral("@type")).toString();
+                QVariantMap e;
+                e.insert(QStringLiteral("text"), b.value(QStringLiteral("text")).toString());
+                e.insert(QStringLiteral("type"), btt);
+                e.insert(QStringLiteral("url"), bt.value(QStringLiteral("url")).toString());
+                e.insert(QStringLiteral("data"), bt.value(QStringLiteral("data")).toString());
+                e.insert(QStringLiteral("userId"), bt.value(QStringLiteral("user_id")).toVariant().toLongLong());
+                e.insert(QStringLiteral("copyText"), bt.value(QStringLiteral("text")).toString());
+                buttons.append(e);
+            }
+            rows.append(buttons);
+        }
+        return rows;
+    }
     default:
         return QVariant();
     }
@@ -491,6 +517,7 @@ QHash<int, QByteArray> MessageListModel::roleNames() const
     roles[HasTimestampRole] = "hasTimestamp";
     roles[IsPinnedRole] = "isPinned";
     roles[ReactionsRole] = "reactions";
+    roles[InlineKeyboardRole] = "inlineKeyboard";
     return roles;
 }
 

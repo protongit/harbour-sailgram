@@ -251,6 +251,39 @@ Page {
         anchors.bottom: parent.bottom
         spacing: 0
 
+        // ---- bot reply keyboard ----
+        Flow {
+            id: botKeyboardFlow
+            visible: tg.botKeyboard.length > 0
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            x: Theme.horizontalPageMargin
+            height: visible ? childrenRect.height + Theme.paddingSmall : 0
+            spacing: Theme.paddingSmall / 2
+
+            Repeater {
+                model: tg.botKeyboard
+                delegate: Row {
+                    spacing: Theme.paddingSmall / 2
+                    Repeater {
+                        model: modelData
+                        delegate: Button {
+                            text: modelData.text
+                            height: Theme.itemSizeSmall
+                            onClicked: {
+                                if (modelData.type === "keyboardButtonTypeRequestPoll") {
+                                    pageStack.push(Qt.resolvedUrl("NewPollPage.qml"))
+                                } else if (modelData.type === "keyboardButtonTypeWebApp") {
+                                    Qt.openUrlExternally(modelData.url)
+                                } else {
+                                    tg.pressBotButton(modelData.text, modelData.type, modelData.url)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Rectangle {
             id: modeBanner
             width: parent.width
@@ -334,15 +367,6 @@ Page {
                     background: null
                     textRightMargin: Theme.paddingSmall
                     textLeftMargin: Theme.paddingSmall
-                    EnterKey.enabled: false
-                    Keys.onReturnPressed: {
-                        if (event.modifiers & Qt.ShiftModifier) {
-                            insert(cursorPosition, "\n")
-                        } else {
-                            chatPage.sendCurrent()
-                        }
-                        event.accepted = true
-                    }
                     onTextChanged: {
                         typingTimer.restart()
                         draftTimer.restart()
@@ -355,6 +379,7 @@ Page {
                     icon.source: chatPage.editingMessageId !== 0 ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"
                     enabled: tg.currentChatCanSend && composer.text.trim() !== ""
                     onClicked: chatPage.sendCurrent()
+                    onPressAndHold: sendOptionsDialog.open()
                 }
             }
         }
@@ -567,6 +592,90 @@ Page {
             if (chatId === chatPage.chatId)
                 messageList.positionViewAtBeginning()
         }
+        onCallbackAnswerReceived: {
+            if (showAlert) {
+                callbackAlertDialog.answerText = answerText
+                callbackAlertDialog.open()
+            }
+        }
+        onTranslationReady: {
+            translationDialog.translatedText = translatedText
+            translationDialog.open()
+        }
+        onBotLocationRequested: positionSource.update()
+    }
+
+    // ---- send options (long-press send) ----
+    Dialog {
+        id: sendOptionsDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Opciones de envío" }
+        Column {
+            width: parent.width
+            MenuItem {
+                text: "Enviar silenciosamente"
+                onClicked: {
+                    sendOptionsDialog.accept()
+                    tg.sendTextAdvanced(composer.text, true, 0)
+                    composer.text = ""
+                    tg.saveDraft("")
+                }
+            }
+            MenuItem {
+                text: "Programar envío…"
+                onClicked: {
+                    sendOptionsDialog.accept()
+                    scheduleDatePicker.open()
+                }
+            }
+        }
+    }
+
+    DatePickerDialog {
+        id: scheduleDatePicker
+        onAccepted: {
+            scheduleTimePicker.date = date
+            scheduleTimePicker.open()
+        }
+    }
+
+    TimePickerDialog {
+        id: scheduleTimePicker
+        property var date: new Date()
+        onAccepted: {
+            var d = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, minute, 0)
+            tg.sendTextAdvanced(composer.text, false, Math.floor(d.getTime() / 1000))
+            composer.text = ""
+            tg.saveDraft("")
+        }
+    }
+
+    Dialog {
+        id: callbackAlertDialog
+        allowedOrientations: defaultAllowedOrientations
+        property string answerText: ""
+        DialogHeader { title: "Respuesta del bot" }
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            text: callbackAlertDialog.answerText
+            wrapMode: Text.Wrap
+            color: Theme.primaryColor
+        }
+    }
+
+    Dialog {
+        id: translationDialog
+        allowedOrientations: defaultAllowedOrientations
+        property string translatedText: ""
+        DialogHeader { title: "Traducción" }
+        Label {
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            text: translationDialog.translatedText
+            wrapMode: Text.Wrap
+            color: Theme.primaryColor
+        }
     }
 
     // ---- single-instance message action dialogs ----
@@ -616,6 +725,14 @@ Page {
                 onClicked: {
                     actionsDialog.accept()
                     tg.copyToClipboard(actionText)
+                }
+            }
+            MenuItem {
+                visible: actionText !== ""
+                text: "Traducir al español"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.translateMessage(actionMessageId, "es")
                 }
             }
             MenuItem {

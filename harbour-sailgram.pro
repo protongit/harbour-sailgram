@@ -1,7 +1,7 @@
 TARGET = harbour-sailgram
 
 CONFIG += sailfishapp
-CONFIG += c++17 link_pkgconfig
+CONFIG += c++11 link_pkgconfig
 QT += quick network
 
 PKGCONFIG += sailfishapp

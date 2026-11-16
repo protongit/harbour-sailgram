@@ -27,7 +27,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Borradores (preview y guardado) | ✅ | setChatDraftMessage |
 | Chats archivados | ✅ | ArchivePage |
 | Carpetas de chats | 🔶 | Backend setChatFolderFilter; falta UI de pestañas |
-| Marcar como leído/no leído | 🔶 | Leer ✅; marcar no leído ⬜ |
+| Marcar como leído/no leído | ✅ | |
 | Búsqueda en lista de chats | ✅ | SearchPage |
 | Fotos/avatares y estado en línea | ✅ | |
 | Verificación (badge) | ✅ | |
@@ -43,15 +43,15 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Reenviar | ✅ | ForwardPage |
 | Fijar mensajes | ✅ | |
 | Reacciones | ✅ | Enviar y mostrar; pulsar para alternar |
-| Mensajes programados | ⬜ | TDLib scheduling_state soportado |
-| Envío silencioso | ⬜ | |
+| Mensajes programados | ✅ | scheduling_state + selector fecha/hora |
+| Envío silencioso | ✅ | mantener pulsado enviar |
 | Previsualización de enlaces | ✅ | web_page |
 | Copiar texto | ✅ | |
 | Estado de envío (✓/✓✓/🕓/⚠) | ✅ | |
 | Indicador "escribiendo…" | ✅ | |
 | Mensajes de servicio | ✅ | |
 | Separadores de fecha | ✅ | |
-| Traducir mensajes | ⬜ | TDLib translateMessageText |
+| Traducir mensajes | ✅ | translateMessageText + diálogo |
 | Mensajes de pago/estrellas | ⬜ | |
 
 ## Multimedia
@@ -74,7 +74,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 ## Chats secretos y llamadas
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Chats secretos (E2E) | 🔶 | use_secret_chats=true; recepción ✅; crear ⬜ |
+| Chats secretos (E2E) | 🔶 | use_secret_chats=true; recepción/uso ✅; iniciar ⬜ (TDLib no permite iniciar chats secretos, solo abrirlos desde otro dispositivo) |
 | Llamadas de voz/vídeo | ⬜ | requiere tgcalls; mensajes de llamada mostrados ✅ |
 | Videollamadas grupales | ⬜ | |
 
@@ -145,7 +145,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Funcionalidad | Estado | Notas |
 |---|---|---|
 | Comandos de bot (pulsar para enviar) | ✅ | |
-| Teclados de bot (reply markup) | ⬜ | |
+| Teclados de bot (reply markup) | ✅ | reply keyboard + inline keyboards (URL, callback, copiar, usuario) |
 | Bots inline | ⬜ | |
 | Deep links (t.me) | 🔶 | unirse por enlace ✅; start params ⬜ |
 | Historias (stories) | ⬜ | |

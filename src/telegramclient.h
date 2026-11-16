@@ -57,6 +57,8 @@ class TelegramClient : public QObject
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
+    Q_PROPERTY(QVariantList botKeyboard READ botKeyboard NOTIFY botKeyboardChanged)
+    Q_PROPERTY(QString botKeyboardPlaceholder READ botKeyboardPlaceholder NOTIFY botKeyboardChanged)
 
     // Misc
     Q_PROPERTY(int totalUnread READ totalUnread NOTIFY unreadCountChanged)
@@ -100,6 +102,8 @@ public:
     QString currentChatDraft() const;
     qint64 currentChatReplyTo() const { return m_replyToId; }
     QString typingText() const { return m_typingText; }
+    QVariantList botKeyboard() const { return m_botKeyboard; }
+    QString botKeyboardPlaceholder() const { return m_botKeyboardPlaceholder; }
     int totalUnread() const { return m_totalUnread; }
     int totalUnreadMuted() const { return m_totalUnreadMuted; }
     bool useTestDc() const { return m_useTestDc; }
@@ -147,6 +151,11 @@ public:
 
     // ---- messages ----
     Q_INVOKABLE void sendText(const QString &text);
+    Q_INVOKABLE void sendTextAdvanced(const QString &text, bool silent, qint64 sendDate);
+    Q_INVOKABLE void translateMessage(qint64 messageId, const QString &languageCode);
+    Q_INVOKABLE void toggleMarkedAsUnread(qint64 chatId);
+    Q_INVOKABLE void pressInlineButton(qint64 messageId, const QString &dataBase64);
+    Q_INVOKABLE void pressBotButton(const QString &text, const QString &type, const QString &url);
     Q_INVOKABLE void sendPhoto(const QString &path, const QString &caption);
     Q_INVOKABLE void sendVideo(const QString &path, const QString &caption);
     Q_INVOKABLE void sendDocument(const QString &path, const QString &caption);
@@ -274,6 +283,10 @@ signals:
     void loadingHistoryChanged();
     void hasMoreHistoryChanged();
     void typingTextChanged();
+    void botKeyboardChanged();
+    void translationReady(qint64 messageId, const QString &translatedText);
+    void callbackAnswerReceived(const QString &answerText, bool showAlert);
+    void botLocationRequested();
     void unreadCountChanged();
     void useTestDcChanged();
     void contactsLoaded();
@@ -318,6 +331,8 @@ private:
     QJsonObject inputMessageText(const QString &text) const;
     QJsonObject inputFile(const QString &pathOrId) const;
     QString mediaCaption(const QJsonObject &content) const;
+    void updateBotKeyboard(const QJsonObject &message);
+    void clearBotKeyboard();
 
     TdJsonClient m_td;
     quint64 m_nextExtra;
@@ -361,6 +376,8 @@ private:
     bool m_hasMoreHistory;
     qint64 m_replyToId;
     QString m_typingText;
+    QVariantList m_botKeyboard;
+    QString m_botKeyboardPlaceholder;
     QTimer m_typingTimer;
     QHash<qint64, QString> m_chatActions; // chatId -> action text
     int m_totalUnread;

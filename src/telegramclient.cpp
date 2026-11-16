@@ -803,8 +803,10 @@ void TelegramClient::processMessage(const QJsonObject &message, bool isNew)
         }
     }
 
-    if (isNew && message.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
+    if (isNew && message.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId) {
         m_messages.messageChanged(msgId);
+        updateBotKeyboard(message);
+    }
 }
 
 void TelegramClient::processFile(const QJsonObject &file)
@@ -1010,6 +1012,7 @@ void TelegramClient::openChat(qint64 chatId)
     m_hasMoreHistory = true;
     m_messages.clear();
     m_messages_cache.clear();
+    clearBotKeyboard();
     emit currentChatChanged();
     emit currentChatReplyToChanged();
     emit typingTextChanged();
@@ -1068,10 +1071,24 @@ void TelegramClient::loadHistory(qint64 fromMessageId)
             processMessage(m, false);
             ids.append(m.value(QStringLiteral("id")).toVariant().toLongLong());
         }
-        if (fromMessageId == 0)
+        if (fromMessageId == 0) {
             m_messages.setMessages(ids);
-        else
+            // Find the newest bot reply keyboard in the loaded history.
+            bool found = false;
+            for (const QJsonValue &v : msgs) {
+                const QJsonObject m = v.toObject();
+                if (m.value(QStringLiteral("reply_markup")).toObject().value(QStringLiteral("@type")).toString()
+                        == QLatin1String("replyMarkupShowKeyboard")) {
+                    updateBotKeyboard(m);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                clearBotKeyboard();
+        } else {
             m_messages.prependMessages(ids);
+        }
         if (msgs.size() < 50) {
             m_hasMoreHistory = false;
             emit hasMoreHistoryChanged();
@@ -1394,6 +1411,11 @@ static QJsonObject sendOptions()
 
 void TelegramClient::sendText(const QString &text)
 {
+    sendTextAdvanced(text, false, 0);
+}
+
+void TelegramClient::sendTextAdvanced(const QString &text, bool silent, qint64 sendDate)
+{
     if (!m_currentChatId || text.trimmed().isEmpty())
         return;
     QJsonObject req = makeRequest(QStringLiteral("sendMessage"));
@@ -1403,7 +1425,14 @@ void TelegramClient::sendText(const QString &text)
             {QStringLiteral("@type"), QStringLiteral("inputMessageReplyToMessage")},
             {QStringLiteral("message_id"), m_replyToId}});
     }
-    req.insert(QStringLiteral("options"), sendOptions());
+    QJsonObject opts = sendOptions();
+    opts.insert(QStringLiteral("disable_notification"), silent);
+    if (sendDate > 0) {
+        opts.insert(QStringLiteral("scheduling_state"), QJsonObject{
+            {QStringLiteral("@type"), QStringLiteral("messageSchedulingStateSendAtDate")},
+            {QStringLiteral("send_date"), sendDate}});
+    }
+    req.insert(QStringLiteral("options"), opts);
     req.insert(QStringLiteral("input_message_content"), inputMessageText(text));
     sendRequest(req, [this](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("message")) {
@@ -1412,10 +1441,112 @@ void TelegramClient::sendText(const QString &text)
                 m_messages.addNewMessage(resp.value(QStringLiteral("id")).toVariant().toLongLong());
             m_replyToId = 0;
             emit currentChatReplyToChanged();
+            emit operationOk(QStringLiteral("sendText"));
         } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
             emit operationFailed(QStringLiteral("sendText"), resp.value(QStringLiteral("message")).toString());
         }
     });
+}
+
+void TelegramClient::translateMessage(qint64 messageId, const QString &languageCode)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("translateMessageText"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("message_id"), messageId);
+    req.insert(QStringLiteral("to_language_code"), languageCode);
+    req.insert(QStringLiteral("tone"), QString());
+    sendRequest(req, [this, messageId](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("formattedText"))
+            emit translationReady(messageId, resp.value(QStringLiteral("text")).toString());
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("translate"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::toggleMarkedAsUnread(qint64 chatId)
+{
+    const QJsonObject chat = m_chats.value(chatId);
+    const bool marked = chat.value(QStringLiteral("is_marked_as_unread")).toBool();
+    QJsonObject req = makeRequest(QStringLiteral("toggleChatIsMarkedAsUnread"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("is_marked_as_unread"), !marked);
+    sendRequest(req);
+}
+
+void TelegramClient::clearBotKeyboard()
+{
+    if (!m_botKeyboard.isEmpty() || !m_botKeyboardPlaceholder.isEmpty()) {
+        m_botKeyboard.clear();
+        m_botKeyboardPlaceholder.clear();
+        emit botKeyboardChanged();
+    }
+}
+
+void TelegramClient::updateBotKeyboard(const QJsonObject &message)
+{
+    if (message.value(QStringLiteral("chat_id")).toVariant().toLongLong() != m_currentChatId)
+        return;
+    if (message.value(QStringLiteral("is_outgoing")).toBool())
+        return;
+    const QJsonObject markup = message.value(QStringLiteral("reply_markup")).toObject();
+    if (markup.value(QStringLiteral("@type")).toString() != QLatin1String("replyMarkupShowKeyboard"))
+        return;
+    QVariantList rows;
+    const QJsonArray rowsArr = markup.value(QStringLiteral("rows")).toArray();
+    for (const QJsonValue &rv : rowsArr) {
+        QVariantList buttons;
+        const QJsonArray rowArr = rv.toArray();
+        for (const QJsonValue &bv : rowArr) {
+            const QJsonObject b = bv.toObject();
+            const QJsonObject bt = b.value(QStringLiteral("type")).toObject();
+            QVariantMap e;
+            e.insert(QStringLiteral("text"), b.value(QStringLiteral("text")).toString());
+            e.insert(QStringLiteral("type"), bt.value(QStringLiteral("@type")).toString());
+            e.insert(QStringLiteral("url"), bt.value(QStringLiteral("url")).toString());
+            buttons.append(e);
+        }
+        rows.append(buttons);
+    }
+    m_botKeyboard = rows;
+    m_botKeyboardPlaceholder = markup.value(QStringLiteral("input_field_placeholder")).toString();
+    emit botKeyboardChanged();
+}
+
+void TelegramClient::pressInlineButton(qint64 messageId, const QString &dataBase64)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("getCallbackQueryAnswer"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("message_id"), messageId);
+    req.insert(QStringLiteral("payload"), QJsonObject{
+        {QStringLiteral("@type"), QStringLiteral("callbackQueryPayloadData")},
+        {QStringLiteral("data"), dataBase64}});
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("callbackQueryAnswer"))
+            emit callbackAnswerReceived(resp.value(QStringLiteral("text")).toString(),
+                                        resp.value(QStringLiteral("show_alert")).toBool());
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("botButton"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::pressBotButton(const QString &text, const QString &type, const QString &url)
+{
+    if (type == QLatin1String("keyboardButtonTypeText")) {
+        sendText(text);
+    } else if (type == QLatin1String("keyboardButtonTypeRequestPhoneNumber")) {
+        sendContact(myPhone(), myName(), QString());
+    } else if (type == QLatin1String("keyboardButtonTypeRequestLocation")) {
+        emit botLocationRequested();
+    } else if (type == QLatin1String("keyboardButtonTypeWebApp")) {
+        // Open the web app URL externally (full getWebAppUrl flow needs a browser session).
+        Q_UNUSED(url);
+    } else if (type == QLatin1String("keyboardButtonTypeRequestPoll")) {
+        // handled by QML (opens NewPollPage)
+    }
 }
 
 void TelegramClient::sendPhoto(const QString &path, const QString &caption)
