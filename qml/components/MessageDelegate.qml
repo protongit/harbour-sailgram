@@ -1,0 +1,796 @@
+import QtQuick 2.2
+import QtQuick.Window 2.0
+import Sailfish.Silica 1.0
+import QtMultimedia 5.6
+
+Item {
+    id: delegate
+
+    property var chatPage
+    property real maxBubbleWidth: width * 0.82
+
+    width: ListView.view ? ListView.view.width : Screen.width
+    height: contentColumn.height + Theme.paddingSmall / 2
+
+    readonly property bool isOut: model.isOutgoing
+    readonly property string ctype: model.contentType
+    readonly property bool isService: ctype === "service"
+    readonly property bool showDateSeparator: {
+        if (index + 1 >= ListView.view.count)
+            return true
+        var olderId = tg.messages.messageIdAt(index + 1)
+        var older = tg.messageInfo(olderId)
+        var d1 = new Date(model.date * 1000)
+        var d2 = new Date((older.date || 0) * 1000)
+        return d1.toDateString() !== d2.toDateString()
+    }
+
+    function openActions() {
+        actionsDialog.open()
+    }
+
+    function handleLink(link) {
+        if (link.indexOf("user:") === 0) {
+            var uid = parseInt(link.substring(5))
+            chatPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: uid })
+        } else if (link.indexOf("mention:") === 0) {
+            tg.searchPublicChat(link.substring(8))
+            chatPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+        } else if (link.indexOf("command:") === 0) {
+            tg.sendText(link.substring(8))
+        } else if (link.indexOf("hashtag:") === 0) {
+            chatPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+        } else {
+            Qt.openUrlExternally(link)
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        enabled: !isService
+        onPressAndHold: delegate.openActions()
+        onClicked: {
+            if (ctype === "photo" && model.photoPath !== "") {
+                chatPage.pageStack.push(Qt.resolvedUrl("../pages/MediaViewerPage.qml"), {
+                    photoPath: model.photoPath,
+                    caption: model.mediaCaption
+                })
+            }
+        }
+    }
+
+    Column {
+        id: contentColumn
+        width: parent.width
+        spacing: Theme.paddingSmall / 2
+
+        // ---- date separator ----
+        Label {
+            visible: delegate.showDateSeparator
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: new Date(model.date * 1000).toLocaleDateString(Qt.locale(), "d MMMM yyyy")
+            color: Theme.secondaryColor
+            font.pixelSize: Theme.fontSizeExtraSmall
+            topPadding: Theme.paddingSmall
+            bottomPadding: Theme.paddingSmall
+        }
+
+        // ---- service message ----
+        Label {
+            visible: isService
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            horizontalAlignment: Text.AlignHCenter
+            text: model.senderName !== "" && model.text.indexOf(model.senderName) !== 0
+                  ? model.senderName + " " + model.text : model.text
+            wrapMode: Text.Wrap
+            color: Theme.secondaryColor
+            font.pixelSize: Theme.fontSizeExtraSmall
+        }
+
+        // ---- bubble ----
+        Row {
+            id: bubbleRow
+            visible: !isService
+            width: parent.width
+            layoutDirection: isOut ? Qt.RightToLeft : Qt.LeftToRight
+            leftPadding: Theme.horizontalPageMargin
+            rightPadding: Theme.horizontalPageMargin
+            spacing: Theme.paddingSmall
+
+            Rectangle {
+                id: bubble
+                width: Math.min(bubbleContent.width + 2 * Theme.paddingMedium, delegate.maxBubbleWidth)
+                height: bubbleContent.height + 2 * Theme.paddingSmall
+                radius: Theme.paddingMedium
+                color: isOut ? Theme.rgba(Theme.highlightColor, 0.22)
+                             : Theme.rgba(Theme.secondaryColor, 0.14)
+
+                Column {
+                    id: bubbleContent
+                    x: Theme.paddingMedium
+                    y: Theme.paddingSmall
+                    width: implicitWidth
+                    spacing: Theme.paddingSmall / 2
+
+                    // forwarded from
+                    Label {
+                        visible: model.isForwarded
+                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        text: "Reenviado de " + model.forwardFromName
+                        color: Theme.highlightColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        truncationMode: TruncationMode.Fade
+                    }
+
+                    // sender (incoming group messages)
+                    Label {
+                        visible: !isOut && (tg.currentChatType === "group" || tg.currentChatType === "supergroup")
+                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        text: model.senderName + (model.authorSignature !== "" ? " (" + model.authorSignature + ")" : "")
+                        color: Theme.highlightColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        font.bold: true
+                        truncationMode: TruncationMode.Fade
+                    }
+
+                    // reply preview
+                    Rectangle {
+                        visible: model.replyToMessageId !== 0 && model.replyToMessageId !== undefined
+                        width: Math.min(replyCol.width + Theme.paddingMedium, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        height: replyCol.height + Theme.paddingSmall
+                        color: Theme.rgba(Theme.highlightColor, 0.15)
+                        radius: Theme.paddingSmall / 2
+
+                        Row {
+                            anchors.fill: parent
+                            anchors.margins: Theme.paddingSmall / 2
+                            spacing: Theme.paddingSmall
+                            Rectangle {
+                                width: 3
+                                height: parent.height
+                                color: Theme.highlightColor
+                            }
+                            Column {
+                                id: replyCol
+                                width: Math.min(implicitWidth, delegate.maxBubbleWidth - 3 * Theme.paddingMedium)
+                                Label {
+                                    width: parent.width
+                                    text: model.replyToSenderName
+                                    color: Theme.highlightColor
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    truncationMode: TruncationMode.Fade
+                                }
+                                Label {
+                                    width: parent.width
+                                    text: model.replyToText
+                                    color: Theme.secondaryColor
+                                    font.pixelSize: Theme.fontSizeExtraSmall
+                                    truncationMode: TruncationMode.Fade
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- content ----
+                    Loader {
+                        id: contentLoader
+                        sourceComponent: {
+                            switch (ctype) {
+                            case "text": return textComponent
+                            case "photo": return photoComponent
+                            case "video": return videoComponent
+                            case "animation": return videoComponent
+                            case "videonote": return videoComponent
+                            case "sticker": return stickerComponent
+                            case "document": return documentComponent
+                            case "audio": return audioComponent
+                            case "voice": return voiceComponent
+                            case "location": return locationComponent
+                            case "poll": return pollComponent
+                            case "contact": return contactComponent
+                            case "call": return callComponent
+                            default: return unsupportedComponent
+                            }
+                        }
+                    }
+
+                    // caption for media
+                    Label {
+                        visible: model.mediaCaption !== "" && ctype !== "text"
+                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        text: model.mediaCaption
+                        textFormat: Text.StyledText
+                        wrapMode: Text.Wrap
+                        color: Theme.primaryColor
+                        font.pixelSize: Theme.fontSizeSmall
+                        linkColor: Theme.highlightColor
+                        onLinkActivated: delegate.handleLink(link)
+                    }
+
+                    // web page preview
+                    Rectangle {
+                        visible: model.webPageTitle !== ""
+                        width: Math.min(webCol.width + 2 * Theme.paddingSmall, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        height: webCol.height + 2 * Theme.paddingSmall
+                        color: Theme.rgba(Theme.highlightColor, 0.10)
+                        radius: Theme.paddingSmall / 2
+
+                        Column {
+                            id: webCol
+                            x: Theme.paddingSmall
+                            y: Theme.paddingSmall
+                            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 3 * Theme.paddingMedium)
+                            spacing: 2
+                            Label {
+                                width: parent.width
+                                text: model.webPageTitle
+                                color: Theme.highlightColor
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                font.bold: true
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                            }
+                            Label {
+                                width: parent.width
+                                visible: model.webPageDescription !== ""
+                                text: model.webPageDescription
+                                color: Theme.secondaryColor
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 3
+                            }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: Qt.openUrlExternally(model.webPageUrl)
+                        }
+                    }
+
+                    // ---- footer: time + state ----
+                    Row {
+                        anchors.right: parent.right
+                        spacing: Theme.paddingSmall / 2
+
+                        Label {
+                            visible: model.isEdited
+                            text: "editado"
+                            color: Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Label {
+                            visible: model.viewCount > 0
+                            text: "👁 " + model.viewCount
+                            color: Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Label {
+                            text: tg.formatTime(model.date)
+                            color: Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Label {
+                            visible: isOut
+                            text: model.sendingState === "read" ? "✓✓"
+                                : model.sendingState === "pending" ? "🕓"
+                                : model.sendingState === "failed" ? "⚠"
+                                : "✓"
+                            color: model.sendingState === "read" ? Theme.highlightColor
+                                 : model.sendingState === "failed" ? Theme.errorColor
+                                 : Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= content components =================
+
+    Component {
+        id: textComponent
+        Label {
+            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            text: model.formattedText
+            textFormat: Text.StyledText
+            wrapMode: Text.Wrap
+            color: Theme.primaryColor
+            font.pixelSize: Theme.fontSizeMedium
+            linkColor: Theme.highlightColor
+            onLinkActivated: delegate.handleLink(link)
+        }
+    }
+
+    Component {
+        id: photoComponent
+        Item {
+            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            height: model.mediaWidth > 0 && model.mediaHeight > 0
+                    ? width * model.mediaHeight / model.mediaWidth
+                    : width * 0.75
+
+            Image {
+                anchors.fill: parent
+                source: model.photoPath !== "" ? "file://" + model.photoPath
+                       : (model.thumbPath !== "" ? "file://" + model.thumbPath : "")
+                fillMode: Image.PreserveAspectCrop
+                smooth: true
+                asynchronous: true
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: model.photoPath === "" && !model.isDownloading
+                color: Theme.rgba(Theme.highlightBackgroundColor, 0.5)
+                IconButton {
+                    anchors.centerIn: parent
+                    icon.source: "image://theme/icon-m-cloud-download"
+                    onClicked: tg.downloadFile(model.fileId)
+                }
+            }
+
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: model.isDownloading
+                size: BusyIndicatorSize.Medium
+            }
+
+            Label {
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: model.isDownloading
+                text: Math.round(model.downloadProgress * 100) + "%"
+                color: Theme.primaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+        }
+    }
+
+    Component {
+        id: videoComponent
+        Item {
+            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            height: model.mediaWidth > 0 && model.mediaHeight > 0
+                    ? width * model.mediaHeight / model.mediaWidth
+                    : width * 0.6
+
+            Image {
+                anchors.fill: parent
+                source: model.thumbPath !== "" ? "file://" + model.thumbPath : ""
+                fillMode: Image.PreserveAspectCrop
+                smooth: true
+            }
+            Rectangle {
+                anchors.fill: parent
+                color: Theme.rgba("black", 0.25)
+            }
+            IconButton {
+                anchors.centerIn: parent
+                icon.source: model.localIsComplete ? "image://theme/icon-m-play" : "image://theme/icon-m-cloud-download"
+                onClicked: {
+                    if (model.localIsComplete && model.videoPath !== "") {
+                        chatPage.pageStack.push(Qt.resolvedUrl("../pages/VideoPlayerPage.qml"), {
+                            videoPath: model.videoPath
+                        })
+                    } else {
+                        tg.downloadFile(model.fileId)
+                    }
+                }
+            }
+            Label {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.paddingSmall
+                text: tg.formatDuration(model.duration)
+                color: "white"
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+            BusyIndicator {
+                anchors.centerIn: parent
+                running: model.isDownloading
+                size: BusyIndicatorSize.Medium
+            }
+        }
+    }
+
+    Component {
+        id: stickerComponent
+        Item {
+            width: Math.min(192, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            height: width
+            Image {
+                anchors.fill: parent
+                source: model.thumbPath !== "" ? "file://" + model.thumbPath
+                       : (model.filePath !== "" ? "file://" + model.filePath : "")
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
+            Label {
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: model.isAnimated
+                text: model.stickerEmoji + " (animado)"
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+        }
+    }
+
+    Component {
+        id: documentComponent
+        Row {
+            spacing: Theme.paddingMedium
+            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.source: model.localIsComplete ? "image://theme/icon-m-document" : "image://theme/icon-m-cloud-download"
+                onClicked: {
+                    if (model.localIsComplete) {
+                        if (tg.saveFileToDownloads(model.fileId, model.fileName))
+                            Qt.openUrlExternally("file://" + tg.dataDir() + "/../Downloads/" + model.fileName)
+                    } else {
+                        tg.downloadFile(model.fileId)
+                    }
+                }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, delegate.maxBubbleWidth - Theme.itemSizeMedium - 3 * Theme.paddingMedium)
+                Label {
+                    width: parent.width
+                    text: model.fileName
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeSmall
+                    truncationMode: TruncationMode.Fade
+                }
+                Label {
+                    width: parent.width
+                    text: model.isDownloading ? Math.round(model.downloadProgress * 100) + "%" : tg.fileSizeString(model.fileSize)
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
+            }
+        }
+    }
+
+    Component {
+        id: audioComponent
+        Row {
+            spacing: Theme.paddingMedium
+
+            Audio {
+                id: audioPlayer
+                source: model.localIsComplete && model.filePath !== "" ? "file://" + model.filePath : ""
+            }
+
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.source: !model.localIsComplete ? "image://theme/icon-m-cloud-download"
+                           : audioPlayer.playbackState === Audio.PlayingState ? "image://theme/icon-m-pause"
+                           : "image://theme/icon-m-play"
+                onClicked: {
+                    if (!model.localIsComplete) {
+                        tg.downloadFile(model.fileId)
+                    } else if (audioPlayer.playbackState === Audio.PlayingState) {
+                        audioPlayer.pause()
+                    } else {
+                        audioPlayer.play()
+                    }
+                }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                Label {
+                    text: model.fileName !== "" ? model.fileName : "Audio"
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    text: tg.formatDuration(model.duration)
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
+            }
+        }
+    }
+
+    Component {
+        id: voiceComponent
+        Row {
+            spacing: Theme.paddingMedium
+
+            Audio {
+                id: voicePlayer
+                source: model.localIsComplete && model.filePath !== "" ? "file://" + model.filePath : ""
+            }
+
+            IconButton {
+                anchors.verticalCenter: parent.verticalCenter
+                icon.source: !model.localIsComplete ? "image://theme/icon-m-cloud-download"
+                           : voicePlayer.playbackState === Audio.PlayingState ? "image://theme/icon-m-pause"
+                           : "image://theme/icon-m-play"
+                onClicked: {
+                    if (!model.localIsComplete) {
+                        tg.downloadFile(model.fileId)
+                    } else if (voicePlayer.playbackState === Audio.PlayingState) {
+                        voicePlayer.pause()
+                    } else {
+                        voicePlayer.play()
+                    }
+                }
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Label {
+                    text: "Mensaje de voz · " + tg.formatDuration(model.duration)
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                ProgressBar {
+                    width: Theme.itemSizeLarge
+                    minimumValue: 0
+                    maximumValue: Math.max(1, voicePlayer.duration)
+                    value: voicePlayer.position
+                    visible: voicePlayer.playbackState !== Audio.StoppedState
+                }
+            }
+        }
+    }
+
+    Component {
+        id: locationComponent
+        Row {
+            spacing: Theme.paddingMedium
+            Image {
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-location"
+                width: Theme.iconSizeMedium
+                height: width
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                Label {
+                    text: "Ubicación"
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    text: model.latitude.toFixed(5) + ", " + model.longitude.toFixed(5)
+                    color: Theme.highlightColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.latitude + "&mlon=" + model.longitude + "#map=15/" + model.latitude + "/" + model.longitude)
+            }
+        }
+    }
+
+    Component {
+        id: pollComponent
+        Column {
+            id: pollCol
+            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            spacing: Theme.paddingSmall
+
+            Label {
+                width: parent.width
+                text: "📊 " + model.pollQuestion
+                wrapMode: Text.Wrap
+                color: Theme.primaryColor
+                font.pixelSize: Theme.fontSizeSmall
+                font.bold: true
+            }
+
+            Repeater {
+                model: model.pollOptions
+                delegate: Column {
+                    width: pollCol.width
+                    spacing: 2
+                    Row {
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+                        Label {
+                            width: parent.width - pctLabel.width - Theme.paddingSmall
+                            text: (modelData.isChosen ? "✓ " : "") + modelData.text
+                            wrapMode: Text.Wrap
+                            color: modelData.isChosen ? Theme.highlightColor : Theme.primaryColor
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                        Label {
+                            id: pctLabel
+                            text: delegate.model.pollTotalVoters > 0 ? Math.round(100 * modelData.voterCount / delegate.model.pollTotalVoters) + "%" : ""
+                            color: Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                        }
+                    }
+                    ProgressBar {
+                        width: parent.width
+                        height: Theme.paddingSmall
+                        minimumValue: 0
+                        maximumValue: Math.max(1, delegate.model.pollTotalVoters)
+                        value: modelData.voterCount
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !delegate.model.pollIsClosed
+                        onClicked: tg.votePoll(delegate.model.messageId, [index])
+                    }
+                }
+            }
+
+            Label {
+                width: parent.width
+                text: model.pollTotalVoters + " votos" + (model.pollIsClosed ? " · cerrada" : "") + (model.pollIsAnonymous ? " · anónima" : "")
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+        }
+    }
+
+    Component {
+        id: contactComponent
+        Row {
+            spacing: Theme.paddingMedium
+            Image {
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-contact"
+                width: Theme.iconSizeMedium
+                height: width
+            }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                Label {
+                    text: model.contactName
+                    color: Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeSmall
+                }
+                Label {
+                    text: model.contactPhone
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
+            }
+        }
+    }
+
+    Component {
+        id: callComponent
+        Row {
+            spacing: Theme.paddingMedium
+            Image {
+                anchors.verticalCenter: parent.verticalCenter
+                source: "image://theme/icon-m-phone"
+                width: Theme.iconSizeSmall
+                height: width
+                opacity: model.callDiscardReason === "missed" ? 1.0 : 0.6
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: (model.callType === "video" ? "Videollamada" : "Llamada") +
+                      (model.callDiscardReason === "missed" ? " perdida" :
+                       model.callDiscardReason === "declined" ? " rechazada" : "") +
+                      (model.callDuration > 0 ? " · " + tg.formatDuration(model.callDuration) : "")
+                color: model.callDiscardReason === "missed" ? Theme.errorColor : Theme.primaryColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
+        }
+    }
+
+    Component {
+        id: unsupportedComponent
+        Label {
+            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            text: "Mensaje no compatible con esta versión"
+            wrapMode: Text.Wrap
+            color: Theme.secondaryColor
+            font.pixelSize: Theme.fontSizeSmall
+            font.italic: true
+        }
+    }
+
+    // ================= actions dialog =================
+    Dialog {
+        id: actionsDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Mensaje" }
+
+        Column {
+            width: parent.width
+
+            MenuItem {
+                text: "Responder"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.replyTo(model.messageId)
+                }
+            }
+            MenuItem {
+                visible: isOut && ctype === "text"
+                text: "Editar"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.startEdit(model.messageId)
+                }
+            }
+            MenuItem {
+                visible: model.text !== "" || model.mediaCaption !== ""
+                text: "Copiar texto"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.copyToClipboard(model.text !== "" ? model.text : model.mediaCaption)
+                }
+            }
+            MenuItem {
+                text: "Reenviar"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.forwardMessage(model.messageId)
+                }
+            }
+            MenuItem {
+                text: "Reaccionar 👍"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.addReaction(model.messageId, "👍")
+                }
+            }
+            MenuItem {
+                text: "Reaccionar ❤️"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.addReaction(model.messageId, "❤️")
+                }
+            }
+            MenuItem {
+                text: model.isPinned ? "Desfijar" : "Fijar"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.pinMessage(model.messageId, !model.isPinned)
+                }
+            }
+            MenuItem {
+                text: "Eliminar"
+                onClicked: {
+                    actionsDialog.accept()
+                    deleteDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: deleteDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader {
+            title: "Eliminar mensaje"
+            acceptText: "Eliminar"
+        }
+        Column {
+            width: parent.width
+            spacing: Theme.paddingMedium
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "¿Eliminar este mensaje?"
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+            }
+            TextSwitch {
+                id: revokeSwitch
+                text: "Eliminar para todos"
+                checked: isOut
+                visible: isOut
+            }
+        }
+        onAccepted: tg.deleteMessages([model.messageId], revokeSwitch.checked)
+    }
+}

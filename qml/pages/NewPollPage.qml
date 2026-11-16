@@ -1,0 +1,66 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+
+Dialog {
+    objectName: "NewPollPage"
+    allowedOrientations: defaultAllowedOrientations
+
+    DialogHeader {
+        title: "Nueva encuesta"
+        acceptText: "Enviar"
+    }
+
+    Column {
+        width: parent.width
+        spacing: Theme.paddingMedium
+
+        TextField {
+            id: questionField
+            width: parent.width
+            label: "Pregunta"
+            placeholderText: "Haz una pregunta"
+        }
+        TextField {
+            id: option1
+            width: parent.width
+            label: "Opción 1"
+            placeholderText: "Opción 1"
+        }
+        TextField {
+            id: option2
+            width: parent.width
+            label: "Opción 2"
+            placeholderText: "Opción 2"
+        }
+        TextField {
+            id: option3
+            width: parent.width
+            label: "Opción 3 (opcional)"
+            placeholderText: "Opción 3"
+        }
+        TextField {
+            id: option4
+            width: parent.width
+            label: "Opción 4 (opcional)"
+            placeholderText: "Opción 4"
+        }
+        TextSwitch {
+            id: anonymousSwitch
+            text: "Voto anónimo"
+            checked: true
+        }
+        TextSwitch {
+            id: multipleSwitch
+            text: "Permitir varias respuestas"
+        }
+    }
+
+    canAccept: questionField.text.length > 0 && option1.text.length > 0 && option2.text.length > 0
+
+    onAccepted: {
+        var options = [option1.text, option2.text]
+        if (option3.text.length > 0) options.push(option3.text)
+        if (option4.text.length > 0) options.push(option4.text)
+        tg.sendPoll(questionField.text, options, anonymousSwitch.checked, multipleSwitch.checked, false, 0)
+    }
+}

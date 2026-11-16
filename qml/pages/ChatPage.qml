@@ -1,0 +1,474 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+import Sailfish.Pickers 1.0
+import QtMultimedia 5.6
+import QtPositioning 5.2
+import "../components"
+
+Page {
+    id: chatPage
+    objectName: "ChatPage"
+    allowedOrientations: defaultAllowedOrientations
+
+    property real chatId: 0
+    property real editingMessageId: 0
+    property bool pickingAttachment: false
+
+    onStatusChanged: {
+        if (status === PageStatus.Active && chatId !== 0) {
+            tg.openChat(chatId)
+            if (composer.text === "" && tg.currentChatDraft !== "")
+                composer.text = tg.currentChatDraft
+        }
+    }
+
+    Component.onDestruction: {
+        if (chatId !== 0) {
+            tg.saveDraft(composer.text)
+            tg.closeChat()
+        }
+    }
+
+    function replyTo(messageId) {
+        editingMessageId = 0
+        tg.setReplyTo(messageId)
+        composer.forceActiveFocus()
+    }
+
+    function startEdit(messageId) {
+        var info = tg.messageInfo(messageId)
+        var content = info.content || {}
+        var text = ""
+        if (content["@type"] === "messageText")
+            text = (content.text || {}).text || ""
+        else if (content.caption)
+            text = content.caption.text || ""
+        editingMessageId = messageId
+        tg.setReplyTo(0)
+        composer.text = text
+        composer.forceActiveFocus()
+    }
+
+    function cancelComposeMode() {
+        editingMessageId = 0
+        tg.setReplyTo(0)
+        composer.text = ""
+    }
+
+    function sendCurrent() {
+        var text = composer.text.trim()
+        if (editingMessageId !== 0) {
+            if (text !== "")
+                tg.editMessageText(editingMessageId, text)
+            editingMessageId = 0
+            composer.text = ""
+            return
+        }
+        if (text === "")
+            return
+        tg.sendText(text)
+        composer.text = ""
+        tg.saveDraft("")
+    }
+
+    function forwardMessage(messageId) {
+        pageStack.push(Qt.resolvedUrl("ForwardPage.qml"), {
+            fromChatId: chatId,
+            messageIds: [messageId]
+        })
+    }
+
+    function openInfo() {
+        var t = tg.currentChatType
+        if (t === "private") {
+            var info = tg.chatInfo(chatId)
+            if (info.userId && info.userId !== tg.myId)
+                pageStack.push(Qt.resolvedUrl("ProfilePage.qml"), { userId: info.userId })
+        } else {
+            pageStack.push(Qt.resolvedUrl("ChatInfoPage.qml"), { chatId: chatId })
+        }
+    }
+
+    // ---- header ----
+    PageHeader {
+        id: header
+        title: tg.currentChatTitle
+        description: tg.currentChatStatus
+        MouseArea {
+            anchors.fill: parent
+            onClicked: chatPage.openInfo()
+        }
+    }
+
+    // ---- messages ----
+    SilicaListView {
+        id: messageList
+        anchors.top: header.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: composeArea.top
+        model: tg.messages
+        clip: true
+        verticalLayoutDirection: ListView.BottomToTop
+        spacing: Theme.paddingSmall / 2
+        currentIndex: -1
+
+        property real chatPageRef: chatPage
+
+        onAtYEndChanged: {
+            if (atYEnd && tg.hasMoreHistory && !tg.loadingHistory && count > 0)
+                tg.loadOlderMessages()
+        }
+
+        delegate: MessageDelegate {
+            chatPage: chatPage
+        }
+
+        VerticalScrollDecorator {}
+
+        BusyIndicator {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+            anchors.topMargin: Theme.paddingMedium
+            running: tg.loadingHistory
+            size: BusyIndicatorSize.Small
+        }
+    }
+
+    // scroll-to-bottom button
+    IconButton {
+        anchors.right: parent.right
+        anchors.bottom: composeArea.top
+        anchors.margins: Theme.paddingMedium
+        visible: !messageList.atYBeginning && messageList.count > 0
+        icon.source: "image://theme/icon-m-down"
+        onClicked: messageList.positionViewAtBeginning()
+        z: 10
+    }
+
+    // ---- reply / edit banner + composer ----
+    Column {
+        id: composeArea
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        spacing: 0
+
+        Rectangle {
+            id: modeBanner
+            width: parent.width
+            height: visible ? bannerRow.height + 2 * Theme.paddingSmall : 0
+            visible: tg.currentChatReplyTo !== 0 || chatPage.editingMessageId !== 0
+            color: Theme.rgba(Theme.highlightBackgroundColor, 0.6)
+
+            Row {
+                id: bannerRow
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingMedium
+
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: chatPage.editingMessageId !== 0 ? "image://theme/icon-m-edit" : "image://theme/icon-m-message-reply"
+                    width: Theme.iconSizeSmall
+                    height: width
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - Theme.iconSizeSmall - Theme.paddingMedium * 2 - cancelBanner.width
+                    Label {
+                        width: parent.width
+                        text: chatPage.editingMessageId !== 0 ? "Editando mensaje" : (tg.replyPreview(tg.currentChatReplyTo).senderName || "")
+                        color: Theme.highlightColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        truncationMode: TruncationMode.Fade
+                    }
+                    Label {
+                        width: parent.width
+                        text: chatPage.editingMessageId !== 0 ? composer.text : (tg.replyPreview(tg.currentChatReplyTo).text || "")
+                        color: Theme.secondaryColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                        truncationMode: TruncationMode.Fade
+                    }
+                }
+
+                IconButton {
+                    id: cancelBanner
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon.source: "image://theme/icon-m-close"
+                    icon.width: Theme.iconSizeSmall
+                    icon.height: Theme.iconSizeSmall
+                    onClicked: chatPage.cancelComposeMode()
+                }
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: composerRow.height + 2 * Theme.paddingSmall
+            color: Theme.rgba(Theme.highlightBackgroundColor, 0.4)
+
+            Row {
+                id: composerRow
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingSmall
+
+                IconButton {
+                    id: attachButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon.source: "image://theme/icon-m-attach"
+                    enabled: tg.currentChatCanSend
+                    onClicked: attachMenu.open()
+                }
+
+                TextArea {
+                    id: composer
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - attachButton.width - sendButton.width - 2 * Theme.paddingSmall
+                    height: Math.min(implicitHeight, Theme.fontSizeMedium * 7)
+                    placeholderText: tg.currentChatCanSend ? "Mensaje" : "No puedes enviar mensajes aquí"
+                    enabled: tg.currentChatCanSend
+                    font.pixelSize: Theme.fontSizeMedium
+                    color: Theme.primaryColor
+                    background: null
+                    textRightMargin: Theme.paddingSmall
+                    textLeftMargin: Theme.paddingSmall
+                    EnterKey.enabled: false
+                    Keys.onReturnPressed: {
+                        if (event.modifiers & Qt.ShiftModifier) {
+                            insert(cursorPosition, "\n")
+                        } else {
+                            chatPage.sendCurrent()
+                        }
+                        event.accepted = true
+                    }
+                    onTextChanged: {
+                        typingTimer.restart()
+                        draftTimer.restart()
+                    }
+                }
+
+                IconButton {
+                    id: sendButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon.source: chatPage.editingMessageId !== 0 ? "image://theme/icon-m-accept" : "image://theme/icon-m-send"
+                    enabled: tg.currentChatCanSend && composer.text.trim() !== ""
+                    onClicked: chatPage.sendCurrent()
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: typingTimer
+        interval: 3000
+        onTriggered: tg.setTyping()
+    }
+    Timer {
+        id: draftTimer
+        interval: 2000
+        onTriggered: {
+            if (chatPage.editingMessageId === 0)
+                tg.saveDraft(composer.text)
+        }
+    }
+
+    // ---- attachment menu ----
+    Dialog {
+        id: attachMenu
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Adjuntar" }
+
+        Column {
+            width: parent.width
+            spacing: Theme.paddingSmall
+
+            MenuItem {
+                text: "Foto"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(imagePickerComponent)
+                }
+            }
+            MenuItem {
+                text: "Vídeo"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(videoPickerComponent)
+                }
+            }
+            MenuItem {
+                text: "Música / audio"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(musicPickerComponent)
+                }
+            }
+            MenuItem {
+                text: "Archivo"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(documentPickerComponent)
+                }
+            }
+            MenuItem {
+                text: "Sticker"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(Qt.resolvedUrl("StickersPage.qml"), { pickMode: true })
+                }
+            }
+            MenuItem {
+                text: "Ubicación"
+                onClicked: {
+                    attachMenu.accept()
+                    positionSource.update()
+                }
+            }
+            MenuItem {
+                text: "Encuesta"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(Qt.resolvedUrl("NewPollPage.qml"))
+                }
+            }
+            MenuItem {
+                text: "Contacto"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true })
+                }
+            }
+            MenuItem {
+                text: "Mensaje de voz"
+                onClicked: {
+                    attachMenu.accept()
+                    voiceDialog.open()
+                }
+            }
+        }
+    }
+
+    // ---- voice recording ----
+    Dialog {
+        id: voiceDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Mensaje de voz" }
+
+        property int seconds: 0
+
+        Column {
+            width: parent.width
+            spacing: Theme.paddingLarge
+
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: tg.formatDuration(voiceDialog.seconds)
+                font.pixelSize: Theme.fontSizeHuge
+                color: Theme.highlightColor
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: recorder.recorderState === AudioRecorder.RecordingState ? "Detener y enviar" : "Grabar"
+                onClicked: {
+                    if (recorder.recorderState === AudioRecorder.RecordingState) {
+                        recorder.stop()
+                    } else {
+                        voiceDialog.seconds = 0
+                        recorder.record()
+                    }
+                }
+            }
+        }
+
+        onOpened: seconds = 0
+
+        AudioRecorder {
+            id: recorder
+            outputLocation: "file://" + tg.dataDir() + "/voice-" + Date.now() + ".ogg"
+            audioCodec: "audio/ogg"
+            onRecorderStateChanged: {
+                if (recorderState === AudioRecorder.StoppedState && duration > 0) {
+                    var path = outputLocation.toString().replace("file://", "")
+                    tg.sendVoice(path, Math.round(duration / 1000), "")
+                    voiceDialog.accept()
+                }
+            }
+        }
+
+        Timer {
+            interval: 1000
+            running: recorder.recorderState === AudioRecorder.RecordingState
+            repeat: true
+            onTriggered: voiceDialog.seconds++
+        }
+    }
+
+    // ---- file pickers (Sailfish.Pickers pop themselves on selection) ----
+    Component {
+        id: imagePickerComponent
+        ImagePickerPage {
+            onSelectedContentChanged: {
+                var p = selectedContentProperties
+                if (p && p.filePath)
+                    tg.sendPhoto(p.filePath, "")
+            }
+        }
+    }
+    Component {
+        id: videoPickerComponent
+        VideoPickerPage {
+            onSelectedContentChanged: {
+                var p = selectedContentProperties
+                if (p && p.filePath)
+                    tg.sendVideo(p.filePath, "")
+            }
+        }
+    }
+    Component {
+        id: musicPickerComponent
+        MusicPickerPage {
+            onSelectedContentChanged: {
+                var p = selectedContentProperties
+                if (p && p.filePath)
+                    tg.sendAudio(p.filePath, "")
+            }
+        }
+    }
+    Component {
+        id: documentPickerComponent
+        DocumentPickerPage {
+            onSelectedContentChanged: {
+                var p = selectedContentProperties
+                if (p && p.filePath)
+                    tg.sendDocument(p.filePath, "")
+            }
+        }
+    }
+
+    // ---- position ----
+    PositionSource {
+        id: positionSource
+        updateInterval: 5000
+        active: false
+        onPositionChanged: {
+            if (position.latitudeValid && position.longitudeValid) {
+                tg.sendLocation(position.coordinate.latitude, position.coordinate.longitude)
+                positionSource.active = false
+            }
+        }
+    }
+
+    Connections {
+        target: tg
+        onMessageSent: {
+            if (chatId === chatPage.chatId)
+                messageList.positionViewAtBeginning()
+        }
+    }
+}

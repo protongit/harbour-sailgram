@@ -1,0 +1,120 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+import "../components"
+
+Page {
+    objectName: "SettingsPage"
+    allowedOrientations: defaultAllowedOrientations
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height + Theme.paddingLarge
+
+        Column {
+            id: column
+            width: parent.width
+            spacing: Theme.paddingSmall
+
+            PageHeader { title: "Ajustes" }
+
+            // profile card
+            ListItem {
+                width: parent.width
+                contentHeight: Theme.itemSizeLarge
+                onClicked: pageStack.push(Qt.resolvedUrl("EditProfilePage.qml"))
+
+                Row {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.paddingMedium
+
+                    Avatar {
+                        anchors.verticalCenter: parent.verticalCenter
+                        size: Theme.itemSizeMedium
+                        photoPath: tg.myPhotoPath
+                        initials: tg.chatInitials(tg.myName)
+                        colorIndex: tg.avatarColor(tg.myName)
+                    }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - Theme.itemSizeMedium - Theme.paddingMedium
+                        Label {
+                            width: parent.width
+                            text: tg.myName
+                            truncationMode: TruncationMode.Fade
+                            color: Theme.primaryColor
+                            font.pixelSize: Theme.fontSizeLarge
+                        }
+                        Label {
+                            width: parent.width
+                            text: tg.myPhone + (tg.myUsername !== "" ? " · @" + tg.myUsername : "")
+                            truncationMode: TruncationMode.Fade
+                            color: Theme.secondaryColor
+                            font.pixelSize: Theme.fontSizeSmall
+                        }
+                    }
+                }
+            }
+
+            SectionHeader { text: "Cuenta" }
+            MenuItem {
+                text: "Privacidad y seguridad"
+                onClicked: pageStack.push(Qt.resolvedUrl("PrivacyPage.qml"))
+            }
+            MenuItem {
+                text: "Dispositivos activos"
+                onClicked: pageStack.push(Qt.resolvedUrl("SessionsPage.qml"))
+            }
+            MenuItem {
+                text: "Datos y almacenamiento"
+                onClicked: pageStack.push(Qt.resolvedUrl("StoragePage.qml"))
+            }
+
+            SectionHeader { text: "Notificaciones" }
+            TextSwitch {
+                id: privateNotif
+                text: "Chats privados"
+                checked: true
+                onCheckedChanged: tg.setScopeNotifications("private", checked, 60 * 60 * 24 * 365)
+            }
+            TextSwitch {
+                id: groupNotif
+                text: "Grupos"
+                checked: true
+                onCheckedChanged: tg.setScopeNotifications("group", checked, 60 * 60 * 24 * 365)
+            }
+            TextSwitch {
+                id: channelNotif
+                text: "Canales"
+                checked: true
+                onCheckedChanged: tg.setScopeNotifications("channel", checked, 60 * 60 * 24 * 365)
+            }
+
+            SectionHeader { text: "Aplicación" }
+            MenuItem {
+                text: "Stickers"
+                onClicked: pageStack.push(Qt.resolvedUrl("StickersPage.qml"))
+            }
+            MenuItem {
+                text: "Chats archivados"
+                onClicked: pageStack.push(Qt.resolvedUrl("ArchivePage.qml"))
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "Sailgram " + tg.version + " · TDLib\nCliente no oficial basado en la biblioteca oficial de Telegram."
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+
+            SectionHeader { text: "Sesión" }
+            MenuItem {
+                text: "Cerrar sesión"
+                onClicked: logoutRemorse.execute("Cerrando sesión", function() { tg.logout() })
+            }
+            RemorsePopup { id: logoutRemorse }
+        }
+    }
+}

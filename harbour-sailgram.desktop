@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+X-Nemo-Application-Type=silica-qt5
+Icon=harbour-sailgram
+Exec=harbour-sailgram
+Name=Sailgram
+Name[es]=Sailgram
+Comment=Telegram client for Sailfish OS
+Comment[es]=Cliente de Telegram para Sailfish OS
+Categories=Network;InstantMessaging;
+
+[X-Sailjail]
+OrganizationName=org.hensip
+ApplicationName=harbour-sailgram
+Permissions=Internet;

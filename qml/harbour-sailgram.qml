@@ -1,0 +1,110 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+import org.nemomobile.notifications 1.0
+import "pages"
+
+ApplicationWindow {
+    id: app
+
+    initialPage: Component { LoadingPage { } }
+    cover: Qt.resolvedUrl("cover/CoverPage.qml")
+    allowedOrientations: defaultAllowedOrientations
+
+    property bool _navigating: false
+
+    function navigate() {
+        var st = tg.authState
+        var current = pageStack.currentPage ? pageStack.currentPage.objectName : ""
+        var target = ""
+        if (st === "waitPhoneNumber" || st === "closed" || st === "loggingOut")
+            target = "pages/AuthPhonePage.qml"
+        else if (st === "waitCode")
+            target = "pages/AuthCodePage.qml"
+        else if (st === "waitPassword")
+            target = "pages/AuthPasswordPage.qml"
+        else if (st === "waitRegistration")
+            target = "pages/AuthRegisterPage.qml"
+        else if (st === "waitOtherDevice")
+            target = "pages/AuthQrPage.qml"
+        else if (st === "ready")
+            target = "pages/ChatListPage.qml"
+        else
+            target = "pages/LoadingPage.qml"
+
+        var targetName = target.substring(target.lastIndexOf("/") + 1, target.lastIndexOf("."))
+        if (current !== targetName) {
+            pageStack.replace(Qt.resolvedUrl(target))
+        }
+    }
+
+    Timer { id: startTimer; interval: 0; onTriggered: tg.start() }
+    Timer { id: navTimer; interval: 0; onTriggered: app.navigate() }
+
+    Component.onCompleted: startTimer.start()
+
+    Connections {
+        target: tg
+        onAuthStateChanged: navTimer.restart()
+        onNotificationRequested: {
+            messengerNotification.summary = title
+            messengerNotification.body = text
+            messengerNotification.previewSummary = title
+            messengerNotification.previewBody = text
+            messengerNotification.publish()
+        }
+        onChatCreated: {
+            pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
+        }
+        onChatJoined: {
+            pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
+        }
+        onOperationFailed: {
+            errorBanner.show(op + ": " + error)
+        }
+    }
+
+    Notification {
+        id: messengerNotification
+        category: "x-nemo.messaging.im"
+        appIcon: "harbour-sailgram"
+        appName: "Sailgram"
+        urgency: Notification.UrgencyNormal
+        onClicked: {
+            app.requestActivate()
+        }
+    }
+
+    // Simple error banner
+    Rectangle {
+        id: errorBanner
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - 2 * Theme.horizontalPageMargin
+        height: bannerLabel.height + 2 * Theme.paddingMedium
+        radius: Theme.paddingSmall
+        color: Theme.rgba(Theme.highlightBackgroundColor, 0.95)
+        visible: false
+        z: 100
+        property string message: ""
+        function show(msg) {
+            message = msg
+            visible = true
+            bannerTimer.restart()
+        }
+        Label {
+            id: bannerLabel
+            anchors.centerIn: parent
+            width: parent.width - 2 * Theme.paddingMedium
+            text: errorBanner.message
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            color: Theme.primaryColor
+            font.pixelSize: Theme.fontSizeSmall
+        }
+        Timer { id: bannerTimer; interval: 4000; onTriggered: errorBanner.visible = false }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: errorBanner.visible = false
+        }
+    }
+}

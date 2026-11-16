@@ -1,0 +1,100 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+import "../components"
+
+Page {
+    objectName: "ProfilePage"
+    allowedOrientations: defaultAllowedOrientations
+
+    property real userId: 0
+    property var info: ({})
+
+    function refresh() {
+        info = tg.userInfo(userId)
+        tg.openUserProfile(userId)
+    }
+
+    Component.onCompleted: refresh()
+
+    Connections {
+        target: tg
+        onFullInfoReady: {
+            if (chatId === userId)
+                info = tg.userInfo(userId)
+        }
+        onMeChanged: info = tg.userInfo(userId)
+    }
+
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: column.height + Theme.paddingLarge
+
+        Column {
+            id: column
+            width: parent.width
+            spacing: Theme.paddingMedium
+
+            PageHeader { title: "Perfil" }
+
+            Avatar {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: Theme.itemSizeHuge * 1.5
+                photoPath: tg.userPhotoPath(userId)
+                initials: tg.chatInitials(info.fullName || "")
+                colorIndex: tg.avatarColor(info.fullName || "")
+                online: info.status && info.status["@type"] === "userStatusOnline"
+            }
+
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: info.fullName || ""
+                font.pixelSize: Theme.fontSizeLarge
+                color: Theme.primaryColor
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: info.statusText || ""
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
+            SectionHeader { text: "Información" }
+
+            DetailItem {
+                label: "Teléfono"
+                value: info.phone_number ? "+" + info.phone_number : "Oculto"
+                visible: true
+            }
+            DetailItem {
+                label: "Nombre de usuario"
+                value: info.username !== "" ? "@" + info.username : "—"
+            }
+            DetailItem {
+                label: "Biografía"
+                value: info.bio !== "" ? info.bio : "—"
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Enviar mensaje"
+                onClicked: tg.createPrivateChat(userId)
+            }
+
+            MenuItem {
+                text: "Compartir contacto"
+                onClicked: {
+                    tg.createPrivateChat(userId)
+                }
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Bloquear usuario"
+                onClicked: blockRemorse.execute("Bloqueando usuario", function() {
+                    tg.blockUser(userId, true)
+                })
+            }
+            RemorsePopup { id: blockRemorse }
+        }
+    }
+}

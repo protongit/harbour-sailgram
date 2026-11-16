@@ -1,0 +1,376 @@
+#ifndef TELEGRAMCLIENT_H
+#define TELEGRAMCLIENT_H
+
+#include <QObject>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QHash>
+#include <QVector>
+#include <QSet>
+#include <QTimer>
+#include <functional>
+
+#include "tdjsonclient.h"
+#include "chatlistmodel.h"
+#include "messagelistmodel.h"
+#include "userlistmodel.h"
+
+class TelegramClient : public QObject
+{
+    Q_OBJECT
+
+    // Authorization / connection
+    Q_PROPERTY(QString authState READ authState NOTIFY authStateChanged)
+    Q_PROPERTY(QString authInfo READ authInfo NOTIFY authInfoChanged)
+    Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
+    Q_PROPERTY(bool ready READ isReady NOTIFY authStateChanged)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+
+    // Own account
+    Q_PROPERTY(qint64 myId READ myId NOTIFY meChanged)
+    Q_PROPERTY(QString myName READ myName NOTIFY meChanged)
+    Q_PROPERTY(QString myUsername READ myUsername NOTIFY meChanged)
+    Q_PROPERTY(QString myPhone READ myPhone NOTIFY meChanged)
+    Q_PROPERTY(QString myBio READ myBio NOTIFY meChanged)
+    Q_PROPERTY(QString myPhotoPath READ myPhotoPath NOTIFY meChanged)
+
+    // Models
+    Q_PROPERTY(ChatListModel* chatList READ chatList CONSTANT)
+    Q_PROPERTY(ChatListModel* archiveList READ archiveList CONSTANT)
+    Q_PROPERTY(MessageListModel* messages READ messages CONSTANT)
+    Q_PROPERTY(UserListModel* contacts READ contacts CONSTANT)
+    Q_PROPERTY(UserListModel* searchUsers READ searchUsers CONSTANT)
+    Q_PROPERTY(ChatListModel* searchChats READ searchChats CONSTANT)
+    Q_PROPERTY(MessageListModel* searchMessages READ searchMessages CONSTANT)
+
+    // Current chat
+    Q_PROPERTY(qint64 currentChatId READ currentChatId NOTIFY currentChatChanged)
+    Q_PROPERTY(QString currentChatTitle READ currentChatTitle NOTIFY currentChatChanged)
+    Q_PROPERTY(QString currentChatType READ currentChatType NOTIFY currentChatChanged)
+    Q_PROPERTY(QString currentChatStatus READ currentChatStatus NOTIFY currentChatStatusChanged)
+    Q_PROPERTY(QString currentChatPhoto READ currentChatPhoto NOTIFY currentChatChanged)
+    Q_PROPERTY(bool currentChatIsSecret READ currentChatIsSecret NOTIFY currentChatChanged)
+    Q_PROPERTY(bool currentChatCanSend READ currentChatCanSend NOTIFY currentChatChanged)
+    Q_PROPERTY(qint64 currentChatUnread READ currentChatUnread NOTIFY currentChatChanged)
+    Q_PROPERTY(bool loadingHistory READ loadingHistory NOTIFY loadingHistoryChanged)
+    Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY hasMoreHistoryChanged)
+    Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
+    Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
+    Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
+
+    // Misc
+    Q_PROPERTY(int totalUnread READ totalUnread NOTIFY unreadCountChanged)
+    Q_PROPERTY(int totalUnreadMuted READ totalUnreadMuted NOTIFY unreadCountChanged)
+    Q_PROPERTY(bool useTestDc READ useTestDc WRITE setUseTestDc NOTIFY useTestDcChanged)
+    Q_PROPERTY(QString version READ version CONSTANT)
+
+public:
+    explicit TelegramClient(QObject *parent = nullptr);
+    ~TelegramClient() override;
+
+    // ---- property getters ----
+    QString authState() const { return m_authState; }
+    QString authInfo() const { return m_authInfo; }
+    QString connectionState() const { return m_connectionState; }
+    bool isReady() const { return m_authState == QLatin1String("ready"); }
+    QString lastError() const { return m_lastError; }
+    qint64 myId() const { return m_myId; }
+    QString myName() const;
+    QString myUsername() const;
+    QString myPhone() const;
+    QString myBio() const;
+    QString myPhotoPath() const;
+    ChatListModel *chatList() { return &m_chatList; }
+    ChatListModel *archiveList() { return &m_archiveList; }
+    MessageListModel *messages() { return &m_messages; }
+    UserListModel *contacts() { return &m_contacts; }
+    UserListModel *searchUsers() { return &m_searchUsers; }
+    ChatListModel *searchChats() { return &m_searchChats; }
+    MessageListModel *searchMessages() { return &m_searchMessages; }
+    qint64 currentChatId() const { return m_currentChatId; }
+    QString currentChatTitle() const;
+    QString currentChatType() const;
+    QString currentChatStatus() const;
+    QString currentChatPhoto() const;
+    bool currentChatIsSecret() const;
+    bool currentChatCanSend() const;
+    qint64 currentChatUnread() const;
+    bool loadingHistory() const { return m_loadingHistory; }
+    bool hasMoreHistory() const { return m_hasMoreHistory; }
+    QString currentChatDraft() const;
+    qint64 currentChatReplyTo() const { return m_replyToId; }
+    QString typingText() const { return m_typingText; }
+    int totalUnread() const { return m_totalUnread; }
+    int totalUnreadMuted() const { return m_totalUnreadMuted; }
+    bool useTestDc() const { return m_useTestDc; }
+    void setUseTestDc(bool v);
+    QString version() const { return QStringLiteral("0.1.0"); }
+
+    // ---- lifecycle ----
+    Q_INVOKABLE void start();
+    Q_INVOKABLE void logout();
+    Q_INVOKABLE void cancelAuth();
+    Q_INVOKABLE void clearError();
+
+    // ---- authentication ----
+    Q_INVOKABLE void submitPhone(const QString &phone);
+    Q_INVOKABLE void submitCode(const QString &code);
+    Q_INVOKABLE void submitPassword(const QString &password);
+    Q_INVOKABLE void registerUser(const QString &firstName, const QString &lastName);
+    Q_INVOKABLE void resendCode();
+
+    // ---- chats ----
+    Q_INVOKABLE void loadMoreChats();
+    Q_INVOKABLE void openChat(qint64 chatId);
+    Q_INVOKABLE void closeChat();
+    Q_INVOKABLE void loadOlderMessages();
+    Q_INVOKABLE void markAsRead();
+    Q_INVOKABLE void setTyping();
+    Q_INVOKABLE void setReplyTo(qint64 messageId);
+    Q_INVOKABLE void saveDraft(const QString &text);
+    Q_INVOKABLE void togglePinChat(qint64 chatId);
+    Q_INVOKABLE void toggleMuteChat(qint64 chatId);
+    Q_INVOKABLE void deleteChatHistory(qint64 chatId, bool revoke);
+    Q_INVOKABLE void leaveChat(qint64 chatId);
+    Q_INVOKABLE void joinChat(qint64 chatId);
+    Q_INVOKABLE void joinChatByLink(const QString &link);
+    Q_INVOKABLE void createPrivateChat(qint64 userId);
+    Q_INVOKABLE void createSavedMessagesChat();
+    Q_INVOKABLE void createGroup(const QString &title, const QVariantList &userIds);
+    Q_INVOKABLE void createChannel(const QString &title, const QString &description, bool isChannel);
+    Q_INVOKABLE void setChatTitle(qint64 chatId, const QString &title);
+    Q_INVOKABLE void setChatDescription(qint64 chatId, const QString &description);
+    Q_INVOKABLE void setChatPhoto(qint64 chatId, const QString &path);
+    Q_INVOKABLE void setChatUsername(qint64 chatId, const QString &username);
+    Q_INVOKABLE void loadArchive();
+
+    // ---- messages ----
+    Q_INVOKABLE void sendText(const QString &text);
+    Q_INVOKABLE void sendPhoto(const QString &path, const QString &caption);
+    Q_INVOKABLE void sendVideo(const QString &path, const QString &caption);
+    Q_INVOKABLE void sendDocument(const QString &path, const QString &caption);
+    Q_INVOKABLE void sendAudio(const QString &path, const QString &caption);
+    Q_INVOKABLE void sendVoice(const QString &path, int duration, const QString &waveform);
+    Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
+    Q_INVOKABLE void sendSticker(const QString &fileIdOrPath);
+    Q_INVOKABLE void sendLocation(double lat, double lon);
+    Q_INVOKABLE void sendContact(const QString &phone, const QString &firstName, const QString &lastName);
+    Q_INVOKABLE void sendPoll(const QString &question, const QVariantList &options, bool anonymous, bool multipleChoice, bool quiz, int correctOption);
+    Q_INVOKABLE void editMessageText(qint64 messageId, const QString &text);
+    Q_INVOKABLE void deleteMessages(const QVariantList &messageIds, bool revoke);
+    Q_INVOKABLE void forwardMessages(qint64 fromChatId, const QVariantList &messageIds, qint64 toChatId);
+    Q_INVOKABLE void pinMessage(qint64 messageId, bool pin);
+    Q_INVOKABLE void downloadFile(int fileId);
+    Q_INVOKABLE void cancelDownload(int fileId);
+    Q_INVOKABLE void addReaction(qint64 messageId, const QString &emoji);
+    Q_INVOKABLE void votePoll(qint64 messageId, const QVariantList &optionIds);
+    Q_INVOKABLE void stopPoll(qint64 messageId);
+    Q_INVOKABLE void reportChat(qint64 chatId, const QString &reason);
+
+    // ---- search ----
+    Q_INVOKABLE void search(const QString &query);
+    Q_INVOKABLE void searchInChat(const QString &query);
+    Q_INVOKABLE void searchPublicChat(const QString &username);
+    Q_INVOKABLE void clearSearch();
+
+    // ---- contacts / users ----
+    Q_INVOKABLE void loadContacts();
+    Q_INVOKABLE void addContact(const QString &phone, const QString &firstName, const QString &lastName);
+    Q_INVOKABLE void removeContact(qint64 userId);
+    Q_INVOKABLE void openUserProfile(qint64 userId);
+    Q_INVOKABLE void blockUser(qint64 userId, bool block);
+
+    // ---- profile / settings ----
+    Q_INVOKABLE void setName(const QString &firstName, const QString &lastName);
+    Q_INVOKABLE void setBio(const QString &bio);
+    Q_INVOKABLE void setUsername(const QString &username);
+    Q_INVOKABLE void setProfilePhoto(const QString &path);
+    Q_INVOKABLE void setPhoneNumber(const QString &phone);
+    Q_INVOKABLE void checkPhoneChangeCode(const QString &code);
+    Q_INVOKABLE void setPassword(const QString &oldPassword, const QString &newPassword, const QString &hint);
+    Q_INVOKABLE QVariantMap activeSessions();
+    Q_INVOKABLE void terminateSession(qint64 sessionId);
+    Q_INVOKABLE void terminateOtherSessions();
+    Q_INVOKABLE QVariantMap storageStatistics();
+    Q_INVOKABLE void optimizeStorage();
+    Q_INVOKABLE void setOptionBool(const QString &name, bool value);
+    Q_INVOKABLE void setOptionString(const QString &name, const QString &value);
+    Q_INVOKABLE QString optionString(const QString &name);
+    Q_INVOKABLE void setLanguage(const QString &languageCode);
+    Q_INVOKABLE void setNotificationSettings(qint64 chatId, bool mute, int muteFor);
+    Q_INVOKABLE void setScopeNotifications(const QString &scope, bool enabled, int muteFor);
+
+    // ---- group management ----
+    Q_INVOKABLE QVariantMap chatFullInfo(qint64 chatId);
+    Q_INVOKABLE void loadChatMembers(qint64 chatId, const QString &query);
+    Q_INVOKABLE void setChatMemberStatus(qint64 chatId, qint64 userId, const QString &status);
+    Q_INVOKABLE void addChatMembers(qint64 chatId, const QVariantList &userIds);
+    Q_INVOKABLE void createInviteLink(qint64 chatId);
+    Q_INVOKABLE QVariantMap chatAdministrators(qint64 chatId);
+
+    // ---- stickers ----
+    Q_INVOKABLE QVariantList stickerSets();
+    Q_INVOKABLE QVariantList stickerSet(const QString &setId);
+    Q_INVOKABLE QVariantList recentStickers();
+    Q_INVOKABLE void searchStickerSet(const QString &name);
+
+    // ---- helpers exposed to QML ----
+    Q_INVOKABLE QVariantMap chatInfo(qint64 chatId) const;
+    Q_INVOKABLE QVariantMap userInfo(qint64 userId) const;
+    Q_INVOKABLE QString userPhotoPath(qint64 userId);
+    Q_INVOKABLE QVariantMap messageInfo(qint64 messageId) const;
+    Q_INVOKABLE QVariantMap replyPreview(qint64 messageId) const;
+    Q_INVOKABLE QString formatEntities(const QString &text, const QJsonArray &entities) const;
+    Q_INVOKABLE QString fileSizeString(qint64 bytes) const;
+    Q_INVOKABLE QString formatDuration(int seconds) const;
+    Q_INVOKABLE QString formatTime(qint64 unixTime) const;
+    Q_INVOKABLE QString formatDate(qint64 unixTime) const;
+    Q_INVOKABLE QString chatInitials(const QString &title) const;
+    Q_INVOKABLE int avatarColor(const QString &title) const;
+    Q_INVOKABLE QString plainMessageText(const QJsonObject &message) const;
+    Q_INVOKABLE QString senderName(const QJsonObject &sender) const;
+    Q_INVOKABLE void requestChat(qint64 chatId);
+    Q_INVOKABLE void requestUser(qint64 userId);
+    Q_INVOKABLE void copyToClipboard(const QString &text);
+    Q_INVOKABLE QString clipboardText() const;
+    Q_INVOKABLE QString dataDir() const;
+    Q_INVOKABLE bool saveFileToDownloads(int fileId, const QString &fileName);
+    Q_INVOKABLE QVariantList chatFolders();
+    Q_INVOKABLE void setChatFolderFilter(int folderId);
+
+    // ---- internal access for models ----
+    QJsonObject chatObject(qint64 chatId) const { return m_chats.value(chatId); }
+    QJsonObject userObject(qint64 userId) const { return m_users.value(userId); }
+    QJsonObject messageObject(qint64 messageId) const { return m_messages_cache.value(messageId); }
+    QJsonObject fileObject(int fileId) const { return m_files.value(fileId); }
+    QString filePath(int fileId) const;
+    bool fileIsComplete(int fileId) const;
+    double fileProgress(int fileId) const;
+    QString userDisplayName(qint64 userId) const;
+    QString userStatusText(qint64 userId) const;
+    bool userIsOnline(qint64 userId) const;
+    bool chatIsVerified(qint64 chatId) const;
+    QString chatLastMessageText(qint64 chatId) const;
+    QString chatStatusText(qint64 chatId) const;
+    void ensureFileDownloaded(int fileId, int priority);
+    void ensureUser(qint64 userId);
+    void ensureChat(qint64 chatId);
+
+    // Self-test entry (headless, test datacenter). Returns exit code.
+    int runSelfTest();
+
+signals:
+    void authStateChanged();
+    void authInfoChanged();
+    void connectionStateChanged();
+    void lastErrorChanged();
+    void meChanged();
+    void currentChatChanged();
+    void currentChatStatusChanged();
+    void currentChatDraftChanged();
+    void currentChatReplyToChanged();
+    void loadingHistoryChanged();
+    void hasMoreHistoryChanged();
+    void typingTextChanged();
+    void unreadCountChanged();
+    void useTestDcChanged();
+    void contactsLoaded();
+    void searchCompleted();
+    void chatCreated(qint64 chatId);
+    void chatJoined(qint64 chatId);
+    void linkCreated(const QString &link);
+    void sessionsReady(const QVariantMap &sessionsData);
+    void storageReady(const QVariantMap &stats);
+    void stickersReady(const QVariantList &sets);
+    void membersReady(const QVariantList &membersList);
+    void adminsReady(const QVariantMap &admins);
+    void fullInfoReady(qint64 chatId, const QVariantMap &info);
+    void messageSent(qint64 chatId);
+    void operationOk(const QString &op);
+    void operationFailed(const QString &op, const QString &error);
+    void notificationRequested(qint64 chatId, const QString &title, const QString &text);
+    void qrLoginLink(const QString &link);
+
+private slots:
+    void onResponse(const QJsonObject &response);
+    void onUpdate(const QJsonObject &update);
+
+private:
+    void sendRequest(const QJsonObject &request, std::function<void(const QJsonObject &)> callback = nullptr);
+    QJsonObject makeRequest(const QString &type) const;
+    void handleAuthState(const QJsonObject &state);
+    void sendTdlibParameters();
+    void handleUpdate(const QString &type, const QJsonObject &update);
+    void processChat(const QJsonObject &chat);
+    void processUser(const QJsonObject &user);
+    void processMessage(const QJsonObject &message, bool isNew);
+    void processFile(const QJsonObject &file);
+    void resortChatList();
+    void updateUnreadCounts();
+    void updateCurrentChatStatus();
+    void loadHistory(qint64 fromMessageId);
+    void setLastError(const QString &error);
+    QString settingsPath() const;
+    QString dataPath(const QString &subdir) const;
+    QString encryptionKey();
+    QJsonObject inputMessageText(const QString &text) const;
+    QJsonObject inputFile(const QString &pathOrId) const;
+    QString mediaCaption(const QJsonObject &content) const;
+
+    TdJsonClient m_td;
+    quint64 m_nextExtra;
+    QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
+
+    QString m_authState;
+    QString m_authInfo;
+    QString m_connectionState;
+    QString m_lastError;
+    bool m_useTestDc;
+    bool m_started;
+
+    qint64 m_myId;
+    QJsonObject m_me;
+    QJsonObject m_myFullInfo;
+
+    QHash<qint64, QJsonObject> m_chats;
+    QHash<qint64, QJsonObject> m_users;
+    QHash<qint64, QJsonObject> m_messages_cache;
+    QHash<int, QJsonObject> m_files;
+    QHash<qint64, QJsonObject> m_basicGroups;
+    QHash<qint64, QJsonObject> m_supergroups;
+    QHash<QString, QJsonObject> m_options;
+    QHash<qint64, QJsonObject> m_fullInfoCache;
+    QSet<qint64> m_requestedUsers;
+    QSet<qint64> m_requestedChats;
+    QSet<int> m_downloadingFiles;
+
+    ChatListModel m_chatList;
+    ChatListModel m_archiveList;
+    MessageListModel m_messages;
+    UserListModel m_contacts;
+    UserListModel m_searchUsers;
+    ChatListModel m_searchChats;
+    MessageListModel m_searchMessages;
+    QVector<qint64> m_contactIds;
+    int m_folderFilter; // 0 = all, else chat folder id
+
+    qint64 m_currentChatId;
+    bool m_loadingHistory;
+    bool m_hasMoreHistory;
+    qint64 m_replyToId;
+    QString m_typingText;
+    QTimer m_typingTimer;
+    QHash<qint64, QString> m_chatActions; // chatId -> action text
+    int m_totalUnread;
+    int m_totalUnreadMuted;
+    bool m_chatsLoaded;
+    bool m_archiveLoaded;
+    QVector<qint64> m_archiveChatIds;
+
+    // self test
+    bool m_selfTest;
+    QTimer m_selfTestTimer;
+    QString m_selfTestPhone;
+};
+
+#endif // TELEGRAMCLIENT_H
