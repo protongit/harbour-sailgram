@@ -31,6 +31,39 @@ Page {
                         tg.clearSearch()
                 }
             }
+            Flow {
+                id: folderTabs
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                spacing: Theme.paddingSmall
+                visible: tg.chatFolders.length > 0
+                height: visible ? childrenRect.height + Theme.paddingSmall : 0
+                property int currentFolder: 0
+
+                Button {
+                    text: "Todos"
+                    height: Theme.itemSizeExtraSmall
+                    preferredWidth: Theme.buttonWidthSmall
+                    onClicked: {
+                        folderTabs.currentFolder = 0
+                        tg.setChatFolderFilter(0)
+                    }
+                    opacity: folderTabs.currentFolder === 0 ? 1.0 : 0.6
+                }
+                Repeater {
+                    model: tg.chatFolders
+                    delegate: Button {
+                        text: modelData.title
+                        height: Theme.itemSizeExtraSmall
+                        preferredWidth: Theme.buttonWidthSmall
+                        onClicked: {
+                            folderTabs.currentFolder = modelData.id
+                            tg.setChatFolderFilter(modelData.id)
+                        }
+                        opacity: folderTabs.currentFolder === modelData.id ? 1.0 : 0.6
+                    }
+                }
+            }
         }
 
         PullDownMenu {

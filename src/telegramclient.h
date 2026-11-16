@@ -22,6 +22,7 @@ class TelegramClient : public QObject
     // Authorization / connection
     Q_PROPERTY(QString authState READ authState NOTIFY authStateChanged)
     Q_PROPERTY(QString authInfo READ authInfo NOTIFY authInfoChanged)
+    Q_PROPERTY(int authCodeLength READ authCodeLength NOTIFY authInfoChanged)
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(bool ready READ isReady NOTIFY authStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
@@ -57,6 +58,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
+    Q_PROPERTY(QVariantList chatFolders READ chatFolders NOTIFY chatFoldersChanged)
     Q_PROPERTY(QVariantList botKeyboard READ botKeyboard NOTIFY botKeyboardChanged)
     Q_PROPERTY(QString botKeyboardPlaceholder READ botKeyboardPlaceholder NOTIFY botKeyboardChanged)
 
@@ -73,6 +75,7 @@ public:
     // ---- property getters ----
     QString authState() const { return m_authState; }
     QString authInfo() const { return m_authInfo; }
+    int authCodeLength() const { return m_authCodeLength; }
     QString connectionState() const { return m_connectionState; }
     bool isReady() const { return m_authState == QLatin1String("ready"); }
     QString lastError() const { return m_lastError; }
@@ -246,7 +249,7 @@ public:
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE QString dataDir() const;
     Q_INVOKABLE bool saveFileToDownloads(int fileId, const QString &fileName);
-    Q_INVOKABLE QVariantList chatFolders();
+    QVariantList chatFolders();
     Q_INVOKABLE void setChatFolderFilter(int folderId);
 
     // ---- internal access for models ----
@@ -284,6 +287,7 @@ signals:
     void hasMoreHistoryChanged();
     void typingTextChanged();
     void botKeyboardChanged();
+    void chatFoldersChanged();
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -340,6 +344,7 @@ private:
 
     QString m_authState;
     QString m_authInfo;
+    int m_authCodeLength;
     QString m_connectionState;
     QString m_lastError;
     bool m_useTestDc;

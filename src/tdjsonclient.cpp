@@ -5,6 +5,14 @@
 
 #include <td/telegram/td_json_client.h>
 
+static void tdLogCallback(int verbosityLevel, const char *message)
+{
+    if (verbosityLevel <= 1)
+        qWarning("[TDLib] %s", message);
+    else
+        qDebug("[TDLib] %s", message);
+}
+
 TdJsonClient::TdJsonClient(QObject *parent)
     : QThread(parent), m_client(nullptr)
 {
@@ -20,6 +28,7 @@ void TdJsonClient::startClient()
 {
     if (m_running.load())
         return;
+    td_set_log_message_callback(2, tdLogCallback);
     m_client = td_json_client_create();
     m_running.store(1);
     start();

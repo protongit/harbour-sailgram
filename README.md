@@ -64,17 +64,32 @@ sg docker -c 'cd /home/user/Proyectos/SailfishOS/harbour-sailgram && \
 
 El RPM queda en `RPMS/`.
 
-## Probar sin cuenta real (test DC)
+## Probar sin cuenta real (self-test headless)
 
-TDLib incluye servidores de prueba. La app tiene un modo self-test headless:
+**Nota:** Telegram desactivó las cuentas de prueba `99966XYYYY` en enero de 2026
+(tdlib/td#3083), por lo que ya no es posible hacer login con números falsos.
+El self-test tiene tres modos:
 
 ```bash
+# 1) Test de conexión (sin cuenta): verifica TDLib, handshake MTProto,
+#    conexión con el DC de producción y llegada al paso de teléfono.
 harbour-sailgram --selftest
+
+# 2) E2E completo con cuenta real: pide el código y lo lee de
+#    ~/.local/share/org.hensip/harbour-sailgram/selftest-code.txt
+#    (escribe ahí el código que recibas en tu app de Telegram).
+SAILGRAM_TEST_PHONE=+10000000000 harbour-sailgram --selftest
+#    Opcional: SAILGRAM_TEST_PASSWORD=<contraseña 2FA>
+
+# 3) Login de bot (token de @BotFather); con SAILGRAM_TEST_CHAT=<id>
+#    además envía/edita/borra un mensaje en ese chat.
+SAILGRAM_BOT_TOKEN=<token> SAILGRAM_TEST_CHAT=-1001234567890 harbour-sailgram --selftest
 ```
 
-Crea una cuenta de prueba (teléfono `99966XYYYY`, código `11111`), envía, edita
-y borra un mensaje en Mensajes Guardados y verifica el historial. También se
-puede activar "Usar servidor de pruebas" en la pantalla de login.
+El modo cuenta real envía, edita y borra un mensaje en Mensajes Guardados y
+verifica el historial. También se puede activar "Usar servidor de pruebas" en
+la pantalla de login (solo útil si tu cuenta ya existe en el test DC, creada
+desde una app oficial).
 
 ## Instalar en el dispositivo
 

@@ -1,6 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
-import org.nemomobile.notifications 1.0
+import Nemo.Notifications 1.0
 import "pages"
 
 ApplicationWindow {
@@ -68,7 +68,7 @@ ApplicationWindow {
         category: "x-nemo.messaging.im"
         appIcon: "harbour-sailgram"
         appName: "Sailgram"
-        urgency: Notification.UrgencyNormal
+        urgency: Notification.Normal
         onClicked: {
             app.requestActivate()
         }

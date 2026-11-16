@@ -249,7 +249,7 @@ void ChatListModel::resort()
     if (m_chatIds.isEmpty())
         return;
     emit layoutAboutToBeChanged();
-    const QModelIndexList oldIndexes = persistentModelIndexList();
+    const QModelIndexList oldIndexes = persistentIndexList();
     const QVector<qint64> oldIds = m_chatIds;
     std::sort(m_chatIds.begin(), m_chatIds.end(), [this](qint64 a, qint64 b) {
         const QJsonObject ca = m_client->chatObject(a);

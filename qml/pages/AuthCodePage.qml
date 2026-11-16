@@ -28,7 +28,7 @@ Page {
                 id: codeField
                 width: parent.width
                 label: "Código"
-                placeholderText: "12345"
+                placeholderText: "Código de " + tg.authCodeLength + " dígitos"
                 inputMethodHints: Qt.ImhDigitsOnly
                 maximumLength: 10
                 EnterKey.iconSource: "image://theme/icon-m-enter-accept"

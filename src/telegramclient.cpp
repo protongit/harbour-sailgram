@@ -26,6 +26,7 @@ static const char *kDefaultApiHash = "014b35b6184100b085b0d0572f9b5103";
 TelegramClient::TelegramClient(QObject *parent)
     : QObject(parent)
     , m_nextExtra(1)
+    , m_authCodeLength(5)
     , m_useTestDc(false)
     , m_started(false)
     , m_myId(0)
@@ -236,8 +237,11 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
     } else if (type == QLatin1String("authorizationStateWaitCode")) {
         newState = QStringLiteral("waitCode");
         const QJsonObject codeInfo = state.value(QStringLiteral("code_info")).toObject();
-        const QString codeType = codeInfo.value(QStringLiteral("type")).toObject().value(QStringLiteral("@type")).toString();
-        info = codeType;
+        const QJsonObject codeType = codeInfo.value(QStringLiteral("type")).toObject();
+        info = codeType.value(QStringLiteral("@type")).toString();
+        const int len = codeType.value(QStringLiteral("length")).toInt();
+        if (len > 0)
+            m_authCodeLength = len;
     } else if (type == QLatin1String("authorizationStateWaitPassword")) {
         newState = QStringLiteral("waitPassword");
         info = state.value(QStringLiteral("password_hint")).toString();
@@ -474,7 +478,8 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
                 chat.insert(QStringLiteral("positions"), positions);
             m_chats.insert(chatId, chat);
             m_chatList.chatChanged(chatId);
-            m_chatList.resort();
+            if (m_folderFilter == 0)
+                m_chatList.resort();
         }
     } else if (type == QLatin1String("updateChatPosition")) {
         const qint64 chatId = u.value(QStringLiteral("chat_id")).toVariant().toLongLong();
@@ -498,7 +503,7 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
                 positions.append(pos);
             chat.insert(QStringLiteral("positions"), positions);
             m_chats.insert(chatId, chat);
-            if (listType == QLatin1String("chatListMain")) {
+            if (listType == QLatin1String("chatListMain") && m_folderFilter == 0) {
                 if (pos.value(QStringLiteral("order")).toString().toLongLong() == 0)
                     m_chatList.chatRemoved(chatId);
                 else
@@ -554,7 +559,8 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
                 chat.insert(QStringLiteral("positions"), positions);
             m_chats.insert(chatId, chat);
             m_chatList.chatChanged(chatId);
-            m_chatList.resort();
+            if (m_folderFilter == 0)
+                m_chatList.resort();
             if (chatId == m_currentChatId)
                 emit currentChatDraftChanged();
         }
@@ -735,6 +741,7 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
         m_options.insert(QStringLiteral("scope_") + scope, u.value(QStringLiteral("notification_settings")).toObject());
     } else if (type == QLatin1String("updateChatFolders")) {
         m_options.insert(QStringLiteral("chat_folders"), QJsonObject{{QStringLiteral("folders"), u.value(QStringLiteral("chat_folders"))}});
+        emit chatFoldersChanged();
     }
 }
 
@@ -751,7 +758,8 @@ void TelegramClient::processChat(const QJsonObject &chat)
     const QJsonObject last = chat.value(QStringLiteral("last_message")).toObject();
     if (!last.isEmpty())
         processMessage(last, false);
-    m_chatList.chatAdded(chatId);
+    if (m_folderFilter == 0)
+        m_chatList.chatAdded(chatId);
     if (chatId == m_currentChatId)
         emit currentChatChanged();
 }
@@ -869,7 +877,7 @@ void TelegramClient::ensureChat(qint64 chatId)
     m_requestedChats.insert(chatId);
     QJsonObject req = makeRequest(QStringLiteral("getChat"));
     req.insert(QStringLiteral("chat_id"), chatId);
-    sendRequest(req, [this](const QJsonObject &resp) {
+    sendRequest(req, [this, chatId](const QJsonObject &resp) {
         m_requestedChats.remove(chatId);
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("chat"))
             processChat(resp);
@@ -963,6 +971,8 @@ void TelegramClient::loadArchive()
 
 void TelegramClient::resortChatList()
 {
+    if (m_folderFilter != 0)
+        return;
     QVector<qint64> ids;
     for (auto it = m_chats.constBegin(); it != m_chats.constEnd(); ++it) {
         const QJsonArray positions = it.value().value(QStringLiteral("positions")).toArray();
@@ -3294,28 +3304,35 @@ QVariantList TelegramClient::chatFolders()
 void TelegramClient::setChatFolderFilter(int folderId)
 {
     m_folderFilter = folderId;
-    // For v1 the folder filter re-requests the chat list; TDLib applies
-    // folder membership server-side via getChats(chatListFolder).
     if (folderId == 0) {
         resortChatList();
         return;
     }
-    QJsonObject req = makeRequest(QStringLiteral("getChats"));
-    req.insert(QStringLiteral("chat_list"), QJsonObject{
+    QJsonObject loadReq = makeRequest(QStringLiteral("loadChats"));
+    loadReq.insert(QStringLiteral("chat_list"), QJsonObject{
         {QStringLiteral("@type"), QStringLiteral("chatListFolder")},
         {QStringLiteral("chat_folder_id"), folderId}});
-    req.insert(QStringLiteral("limit"), 100);
-    sendRequest(req, [this](const QJsonObject &resp) {
-        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("chats")) {
-            const QJsonArray ids = resp.value(QStringLiteral("chat_ids")).toArray();
-            QVector<qint64> chatIds;
-            for (const QJsonValue &v : ids) {
-                const qint64 id = v.toVariant().toLongLong();
-                chatIds.append(id);
-                ensureChat(id);
+    loadReq.insert(QStringLiteral("limit"), 100);
+    sendRequest(loadReq, [this, folderId](const QJsonObject &) {
+        QJsonObject req = makeRequest(QStringLiteral("getChats"));
+        req.insert(QStringLiteral("chat_list"), QJsonObject{
+            {QStringLiteral("@type"), QStringLiteral("chatListFolder")},
+            {QStringLiteral("chat_folder_id"), folderId}});
+        req.insert(QStringLiteral("limit"), 100);
+        sendRequest(req, [this, folderId](const QJsonObject &resp) {
+            if (m_folderFilter != folderId)
+                return;
+            if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("chats")) {
+                const QJsonArray ids = resp.value(QStringLiteral("chat_ids")).toArray();
+                QVector<qint64> chatIds;
+                for (const QJsonValue &v : ids) {
+                    const qint64 id = v.toVariant().toLongLong();
+                    chatIds.append(id);
+                    ensureChat(id);
+                }
+                m_chatList.resetChats(chatIds);
             }
-            m_chatList.resetChats(chatIds);
-        }
+        });
     });
 }
 
@@ -3324,24 +3341,58 @@ void TelegramClient::setChatFolderFilter(int folderId)
 // Test accounts: phone 99966XYYYY, code 11111 (no real SMS involved).
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Headless self-test.
+//
+// Modes (environment variables):
+//  - default: connection test against PRODUCTION Telegram DC. Verifies TDLib
+//    init, MTProto handshake, connectionStateReady and reaching the phone
+//    number authorization step. No account needed.
+//    NOTE: Telegram disabled the 99966XYYYY test accounts in Jan 2026
+//    (tdlib/td#3083), so fake-number login is no longer possible.
+//  - SAILGRAM_TEST_PHONE=<number>: full E2E with a real account. After the
+//    code is requested, write it to
+//    ~/.local/share/org.hensip/harbour-sailgram/selftest-code.txt
+//    (the code arrives in your Telegram app). Optionally SAILGRAM_TEST_PASSWORD
+//    for 2FA. The test sends/edits/deletes a message in Saved Messages.
+//  - SAILGRAM_BOT_TOKEN=<token> [+ SAILGRAM_TEST_CHAT=<chat_id>]: bot login;
+//    verifies getMe and (if chat given) sendMessage/edit/delete in that chat.
+// ---------------------------------------------------------------------------
+
 int TelegramClient::runSelfTest()
 {
     m_selfTest = true;
-    m_useTestDc = true;
+    m_useTestDc = false; // test accounts are disabled server-side; use production
+
+    const QByteArray envPhone = qgetenv("SAILGRAM_TEST_PHONE");
+    const QByteArray envPassword = qgetenv("SAILGRAM_TEST_PASSWORD");
+    const QByteArray envBotToken = qgetenv("SAILGRAM_BOT_TOKEN");
+    const QByteArray envChat = qgetenv("SAILGRAM_TEST_CHAT");
+
+    enum Mode { ConnectionOnly, RealAccount, Bot } mode = ConnectionOnly;
+    if (!envBotToken.isEmpty())
+        mode = Bot;
+    else if (!envPhone.isEmpty())
+        mode = RealAccount;
 
     QElapsedTimer elapsed;
     elapsed.start();
     bool ok = false;
     QString failReason;
-    qint64 testChatId = 0;
+    qint64 testChatId = envChat.isEmpty() ? 0 : envChat.toLongLong();
     qint64 sentMessageId = 0;
-    bool messageVerified = false;
+    bool connectionVerified = false;
+    bool codeRequested = false;
+    int codeAttempts = 0;
+    qint64 lastCodeSubmit = -10000;
+    const QString codeFilePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+            + QStringLiteral("/selftest-code.txt");
 
     QEventLoop loop;
     QTimer timeout;
     timeout.setSingleShot(true);
     QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-    timeout.start(120000);
+    timeout.start(mode == ConnectionOnly ? 90000 : 300000);
 
     auto finish = [&](bool success, const QString &reason) {
         ok = success;
@@ -3349,52 +3400,133 @@ int TelegramClient::runSelfTest()
         loop.quit();
     };
 
+    // Poll for the code file in RealAccount mode.
+    QTimer codePoll;
+    codePoll.setInterval(1000);
+    QObject::connect(&codePoll, &QTimer::timeout, [&]() {
+        if (mode != RealAccount || !codeRequested)
+            return;
+        QFile f(codeFilePath);
+        if (f.exists() && f.open(QIODevice::ReadOnly)) {
+            const QString code = QString::fromUtf8(f.readAll()).trimmed();
+            f.close();
+            if (!code.isEmpty() && elapsed.elapsed() - lastCodeSubmit > 1500) {
+                fprintf(stderr, "[selftest] submitting code from file\n");
+                codeAttempts++;
+                lastCodeSubmit = elapsed.elapsed();
+                submitCode(code);
+                f.remove();
+            }
+        }
+    });
+    codePoll.start();
+
+    auto startMessagingTest = [&](qint64 chatId) {
+        testChatId = chatId;
+        fprintf(stderr, "[selftest] messaging test chat=%lld\n", chatId);
+        openChat(chatId);
+        QTimer::singleShot(2000, [&]() {
+            sendText(QStringLiteral("Sailgram selftest ") + QString::number(QDateTime::currentDateTime().toMSecsSinceEpoch()));
+        });
+    };
+
+    QObject::connect(this, &TelegramClient::connectionStateChanged, [&]() {
+        fprintf(stderr, "[selftest] connectionState=%s\n", qPrintable(m_connectionState));
+        if (m_connectionState == QLatin1String("ready") && !connectionVerified) {
+            connectionVerified = true;
+            fprintf(stderr, "[selftest] MTProto connection to Telegram OK\n");
+            // Synchronous execute API check (works pre-auth).
+            QJsonObject ge = makeRequest(QStringLiteral("getTextEntities"));
+            ge.insert(QStringLiteral("text"), QStringLiteral("hola **mundo** https://telegram.org"));
+            const QJsonObject ents = m_td.execute(ge);
+            if (ents.value(QStringLiteral("@type")).toString() == QLatin1String("textEntities")) {
+                fprintf(stderr, "[selftest] getTextEntities OK (%d entities)\n",
+                        ents.value(QStringLiteral("entities")).toArray().size());
+            } else {
+                finish(false, QStringLiteral("getTextEntities execute failed"));
+                return;
+            }
+            if (mode == ConnectionOnly) {
+                // Wait until auth state is waitPhoneNumber (or ready), then pass.
+                if (m_authState == QLatin1String("waitPhoneNumber") || m_authState == QLatin1String("ready")) {
+                    fprintf(stderr, "[selftest] PASS: connection + auth flow ready (%lld ms)\n", elapsed.elapsed());
+                    finish(true, QString());
+                }
+            }
+        }
+    });
+
     QObject::connect(this, &TelegramClient::authStateChanged, [&]() {
         const QString st = m_authState;
         fprintf(stderr, "[selftest] authState=%s\n", qPrintable(st));
+        if (mode == ConnectionOnly) {
+            if ((st == QLatin1String("waitPhoneNumber") || st == QLatin1String("ready")) && connectionVerified) {
+                fprintf(stderr, "[selftest] PASS: connection + auth flow ready (%lld ms)\n", elapsed.elapsed());
+                finish(true, QString());
+            }
+            return;
+        }
         if (st == QLatin1String("waitPhoneNumber")) {
-            submitPhone(m_selfTestPhone);
+            if (mode == Bot) {
+                QJsonObject req = makeRequest(QStringLiteral("checkAuthenticationBotToken"));
+                req.insert(QStringLiteral("token"), QString::fromUtf8(envBotToken));
+                sendRequest(req, [&](const QJsonObject &resp) {
+                    if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+                        finish(false, QStringLiteral("bot token: ") + resp.value(QStringLiteral("message")).toString());
+                });
+            } else {
+                submitPhone(QString::fromUtf8(envPhone));
+            }
         } else if (st == QLatin1String("waitCode")) {
-            submitCode(QStringLiteral("11111"));
+            codeRequested = true;
+            fprintf(stderr, "[selftest] write the received code to %s\n", qPrintable(codeFilePath));
+        } else if (st == QLatin1String("waitPassword")) {
+            if (!envPassword.isEmpty())
+                submitPassword(QString::fromUtf8(envPassword));
+            else
+                finish(false, QStringLiteral("2FA password required (set SAILGRAM_TEST_PASSWORD)"));
         } else if (st == QLatin1String("waitRegistration")) {
-            registerUser(QStringLiteral("Sailgram"), QStringLiteral("Test"));
+            finish(false, QStringLiteral("account does not exist; register it in an official app first"));
         } else if (st == QLatin1String("ready")) {
             fprintf(stderr, "[selftest] authorized (waiting for getMe)\n");
         } else if (st == QLatin1String("closed")) {
-            finish(true, QString());
+            if (sentMessageId || mode == ConnectionOnly)
+                finish(true, QString());
         }
     });
 
     QObject::connect(this, &TelegramClient::meChanged, [&]() {
-        if (m_myId && !testChatId && m_authState == QLatin1String("ready")) {
+        if (m_myId && m_authState == QLatin1String("ready") && !testChatId) {
             fprintf(stderr, "[selftest] authorized as %lld (%s)\n", m_myId, qPrintable(myName()));
-            // 1) synchronous execute API
-            QJsonObject ge = makeRequest(QStringLiteral("getTextEntities"));
-            ge.insert(QStringLiteral("text"), QStringLiteral("hola **mundo**"));
-            const QJsonObject ents = m_td.execute(ge);
-            if (ents.value(QStringLiteral("@type")).toString() != QLatin1String("textEntities")) {
-                finish(false, QStringLiteral("getTextEntities execute failed"));
-                return;
+            if (mode == Bot) {
+                if (envChat.isEmpty()) {
+                    fprintf(stderr, "[selftest] PASS: bot login OK (%lld ms)\n", elapsed.elapsed());
+                    finish(true, QString());
+                }
+                // with chat: startMessagingTest already triggered via chatCreated? no:
+            } else {
+                createSavedMessagesChat();
             }
-            fprintf(stderr, "[selftest] getTextEntities OK\n");
-            // 2) open Saved Messages and send a text
-            createSavedMessagesChat();
         }
     });
 
     QObject::connect(this, &TelegramClient::chatCreated, [&](qint64 chatId) {
-        testChatId = chatId;
-        fprintf(stderr, "[selftest] saved-messages chat=%lld\n", chatId);
-        openChat(chatId);
-        QTimer::singleShot(1500, [&]() {
-            sendText(QStringLiteral("Sailgram selftest ") + QString::number(QDateTime::currentDateTime().toMSecsSinceEpoch()));
-        });
+        startMessagingTest(chatId);
+    });
+
+    // Bot mode with explicit chat: start once authorized.
+    QObject::connect(this, &TelegramClient::authStateChanged, [&]() {
+        if (mode == Bot && m_authState == QLatin1String("ready") && testChatId && !sentMessageId) {
+            QTimer::singleShot(1500, [&]() {
+                if (!sentMessageId)
+                    startMessagingTest(testChatId);
+            });
+        }
     });
 
     QObject::connect(this, &TelegramClient::messageSent, [&](qint64 chatId) {
         if (chatId != testChatId || sentMessageId)
             return;
-        // find our outgoing message
         const int n = m_messages.rowCount();
         for (int i = 0; i < n; ++i) {
             const qint64 id = m_messages.messageIdAt(i);
@@ -3410,7 +3542,6 @@ int TelegramClient::runSelfTest()
             return;
         }
         fprintf(stderr, "[selftest] message sent id=%lld\n", sentMessageId);
-        // 3) verify via getChatHistory
         QJsonObject req = makeRequest(QStringLiteral("getChatHistory"));
         req.insert(QStringLiteral("chat_id"), testChatId);
         req.insert(QStringLiteral("from_message_id"), 0);
@@ -3419,38 +3550,38 @@ int TelegramClient::runSelfTest()
         req.insert(QStringLiteral("only_local"), false);
         sendRequest(req, [&](const QJsonObject &resp) {
             const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
+            bool verified = false;
             for (const QJsonValue &v : msgs) {
-                const QJsonObject m = v.toObject();
-                if (m.value(QStringLiteral("id")).toVariant().toLongLong() == sentMessageId) {
-                    messageVerified = true;
+                if (v.toObject().value(QStringLiteral("id")).toVariant().toLongLong() == sentMessageId) {
+                    verified = true;
                     break;
                 }
             }
-            if (!messageVerified) {
+            if (!verified) {
                 finish(false, QStringLiteral("message not in history"));
                 return;
             }
             fprintf(stderr, "[selftest] history verified\n");
-            // 4) edit the message
             editMessageText(sentMessageId, QStringLiteral("Sailgram selftest EDITED"));
-            QTimer::singleShot(2500, [&]() {
-                const QJsonObject msg = m_messages_cache.value(sentMessageId);
-                const QString txt = plainMessageText(msg);
+            QTimer::singleShot(3000, [&]() {
+                const QString txt = plainMessageText(m_messages_cache.value(sentMessageId));
                 if (!txt.contains(QLatin1String("EDITED"))) {
                     finish(false, QStringLiteral("edit not applied: ") + txt);
                     return;
                 }
                 fprintf(stderr, "[selftest] edit verified\n");
-                // 5) delete the message
                 deleteMessages(QVariantList{sentMessageId}, true);
-                QTimer::singleShot(2500, [&]() {
+                QTimer::singleShot(3000, [&]() {
                     if (m_messages_cache.contains(sentMessageId)) {
                         finish(false, QStringLiteral("delete not applied"));
                         return;
                     }
                     fprintf(stderr, "[selftest] delete verified\n");
-                    fprintf(stderr, "[selftest] PASS (%lld ms)\n", elapsed.elapsed());
-                    logout();
+                    fprintf(stderr, "[selftest] PASS: full E2E (%lld ms)\n", elapsed.elapsed());
+                    if (mode == Bot)
+                        finish(true, QString());
+                    else
+                        logout();
                 });
             });
         });
@@ -3459,12 +3590,18 @@ int TelegramClient::runSelfTest()
     QObject::connect(this, &TelegramClient::operationFailed, [&](const QString &op, const QString &err) {
         finish(false, op + QStringLiteral(": ") + err);
     });
+    QObject::connect(this, &TelegramClient::lastErrorChanged, [&]() {
+        if (!m_lastError.isEmpty())
+            fprintf(stderr, "[selftest] error: %s\n", qPrintable(m_lastError));
+        if (mode == RealAccount && m_lastError.contains(QLatin1String("PHONE_CODE_INVALID")))
+            fprintf(stderr, "[selftest] invalid code; write the correct one to %s\n", qPrintable(codeFilePath));
+    });
 
-    // Unique test phone per run to avoid stale auth states: 99966 + 1 + 4 digits
-    m_selfTestPhone = QStringLiteral("999661") + QString::number(QDateTime::currentDateTime().toMSecsSinceEpoch() % 10000).rightJustified(4, QLatin1Char('0'));
-    fprintf(stderr, "[selftest] starting TDLib (test DC), phone=%s\n", qPrintable(m_selfTestPhone));
+    fprintf(stderr, "[selftest] mode=%s starting TDLib (production DC)\n",
+            mode == ConnectionOnly ? "connection" : mode == Bot ? "bot" : "real-account");
     start();
     loop.exec();
+    codePoll.stop();
 
     if (!ok && failReason.isEmpty())
         failReason = QStringLiteral("timeout");
