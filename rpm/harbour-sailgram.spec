@@ -37,10 +37,10 @@ desktop-file-install --delete-original       \
   --dir %{buildroot}%{_datadir}/applications             \
    %{buildroot}%{_datadir}/applications/*.desktop
 
-# Bundle TDLib shared library
+# Bundle TDLib shared library (installed into the target by scripts/build-tdlib.sh)
 mkdir -p %{buildroot}%{_datadir}/%{name}/lib
-cp -a tdlib/lib/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
-%{__strip} %{buildroot}%{_datadir}/%{name}/lib/libtdjson.so* || :
+cp -a %{_libdir}/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
+%{__strip} --strip-unneeded %{buildroot}%{_datadir}/%{name}/lib/libtdjson.so* || :
 
 %files
 %defattr(-,root,root,-)

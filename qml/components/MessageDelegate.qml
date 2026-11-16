@@ -26,7 +26,7 @@ Item {
     }
 
     function openActions() {
-        actionsDialog.open()
+        chatPage.openMessageActions(model.messageId)
     }
 
     function handleLink(link) {
@@ -92,10 +92,9 @@ Item {
         Row {
             id: bubbleRow
             visible: !isService
-            width: parent.width
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * Theme.horizontalPageMargin
             layoutDirection: isOut ? Qt.RightToLeft : Qt.LeftToRight
-            leftPadding: Theme.horizontalPageMargin
-            rightPadding: Theme.horizontalPageMargin
             spacing: Theme.paddingSmall
 
             Rectangle {
@@ -110,7 +109,7 @@ Item {
                     id: bubbleContent
                     x: Theme.paddingMedium
                     y: Theme.paddingSmall
-                    width: implicitWidth
+                    width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
                     spacing: Theme.paddingSmall / 2
 
                     // forwarded from
@@ -697,100 +696,5 @@ Item {
         }
     }
 
-    // ================= actions dialog =================
-    Dialog {
-        id: actionsDialog
-        allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Mensaje" }
-
-        Column {
-            width: parent.width
-
-            MenuItem {
-                text: "Responder"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.replyTo(model.messageId)
-                }
-            }
-            MenuItem {
-                visible: isOut && ctype === "text"
-                text: "Editar"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.startEdit(model.messageId)
-                }
-            }
-            MenuItem {
-                visible: model.text !== "" || model.mediaCaption !== ""
-                text: "Copiar texto"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.copyToClipboard(model.text !== "" ? model.text : model.mediaCaption)
-                }
-            }
-            MenuItem {
-                text: "Reenviar"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.forwardMessage(model.messageId)
-                }
-            }
-            MenuItem {
-                text: "Reaccionar 👍"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.addReaction(model.messageId, "👍")
-                }
-            }
-            MenuItem {
-                text: "Reaccionar ❤️"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.addReaction(model.messageId, "❤️")
-                }
-            }
-            MenuItem {
-                text: model.isPinned ? "Desfijar" : "Fijar"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.pinMessage(model.messageId, !model.isPinned)
-                }
-            }
-            MenuItem {
-                text: "Eliminar"
-                onClicked: {
-                    actionsDialog.accept()
-                    deleteDialog.open()
-                }
-            }
-        }
-    }
-
-    Dialog {
-        id: deleteDialog
-        allowedOrientations: defaultAllowedOrientations
-        DialogHeader {
-            title: "Eliminar mensaje"
-            acceptText: "Eliminar"
-        }
-        Column {
-            width: parent.width
-            spacing: Theme.paddingMedium
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                text: "¿Eliminar este mensaje?"
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-            }
-            TextSwitch {
-                id: revokeSwitch
-                text: "Eliminar para todos"
-                checked: isOut
-                visible: isOut
-            }
-        }
-        onAccepted: tg.deleteMessages([model.messageId], revokeSwitch.checked)
-    }
+    // ================= actions are handled by ChatPage dialogs =================
 }

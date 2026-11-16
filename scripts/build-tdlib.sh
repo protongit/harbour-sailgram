@@ -20,6 +20,17 @@ sg docker -c "cd $WORKSPACE/harbour-saildice && DOCKER_HOST=unix:///var/run/dock
 
 mkdir -p "$APP/tdlib/include/td/telegram" "$APP/tdlib/lib"
 cp "$TD/td/telegram/td_json_client.h" "$APP/tdlib/include/td/telegram/"
-cp "$TD/td/telegram/tdjson_export.h" "$APP/tdlib/include/td/telegram/"
+cp "$TD/build/td/telegram/tdjson_export.h" "$APP/tdlib/include/td/telegram/"
 cp -a "$TD/build/libtdjson.so"* "$APP/tdlib/lib/"
-echo "TDLib artifacts copied to $APP/tdlib"
+
+# Install into the build target so qmake/rpm can find it (like libsodium in
+# harbour-ncpasswords). Direct target modification persists across builds.
+TROOT=/srv/mer/targets/$TARGET.default
+sg docker -c "DOCKER_HOST=unix:///var/run/docker.sock docker cp $APP/tdlib/lib/libtdjson.so sailfish-sdk-build-engine_user:$TROOT/usr/lib64/"
+for f in "$APP"/tdlib/lib/libtdjson.so.*; do
+    sg docker -c "DOCKER_HOST=unix:///var/run/docker.sock docker cp $f sailfish-sdk-build-engine_user:$TROOT/usr/lib64/"
+done
+sg docker -c "DOCKER_HOST=unix:///var/run/docker.sock docker exec sailfish-sdk-build-engine_user bash -c 'mkdir -p $TROOT/usr/include/td/telegram'"
+sg docker -c "DOCKER_HOST=unix:///var/run/docker.sock docker cp $APP/tdlib/include/td/telegram/td_json_client.h sailfish-sdk-build-engine_user:$TROOT/usr/include/td/telegram/"
+sg docker -c "DOCKER_HOST=unix:///var/run/docker.sock docker cp $APP/tdlib/include/td/telegram/tdjson_export.h sailfish-sdk-build-engine_user:$TROOT/usr/include/td/telegram/"
+echo "TDLib artifacts copied to $APP/tdlib and installed into the target"

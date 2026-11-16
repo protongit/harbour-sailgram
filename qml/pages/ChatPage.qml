@@ -471,4 +471,118 @@ Page {
                 messageList.positionViewAtBeginning()
         }
     }
+
+    // ---- single-instance message action dialogs ----
+    property real actionMessageId: 0
+    property var actionInfo: actionMessageId !== 0 ? tg.messageInfo(actionMessageId) : ({})
+    property bool actionIsOut: actionInfo.is_outgoing === true
+    property string actionText: {
+        var c = actionInfo.content || {}
+        if (c["@type"] === "messageText")
+            return (c.text || {}).text || ""
+        if (c.caption)
+            return c.caption.text || ""
+        return ""
+    }
+
+    function openMessageActions(messageId) {
+        actionMessageId = messageId
+        actionsDialog.open()
+    }
+
+    Dialog {
+        id: actionsDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Mensaje" }
+
+        Column {
+            width: parent.width
+
+            MenuItem {
+                text: "Responder"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.replyTo(actionMessageId)
+                }
+            }
+            MenuItem {
+                visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageText"
+                text: "Editar"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.startEdit(actionMessageId)
+                }
+            }
+            MenuItem {
+                visible: actionText !== ""
+                text: "Copiar texto"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.copyToClipboard(actionText)
+                }
+            }
+            MenuItem {
+                text: "Reenviar"
+                onClicked: {
+                    actionsDialog.accept()
+                    chatPage.forwardMessage(actionMessageId)
+                }
+            }
+            MenuItem {
+                text: "Reaccionar 👍"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.addReaction(actionMessageId, "👍")
+                }
+            }
+            MenuItem {
+                text: "Reaccionar ❤️"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.addReaction(actionMessageId, "❤️")
+                }
+            }
+            MenuItem {
+                text: actionInfo.is_pinned ? "Desfijar" : "Fijar"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.pinMessage(actionMessageId, !actionInfo.is_pinned)
+                }
+            }
+            MenuItem {
+                text: "Eliminar"
+                onClicked: {
+                    actionsDialog.accept()
+                    deleteDialog.open()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: deleteDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader {
+            title: "Eliminar mensaje"
+            acceptText: "Eliminar"
+        }
+        Column {
+            width: parent.width
+            spacing: Theme.paddingMedium
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "¿Eliminar este mensaje?"
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+            }
+            TextSwitch {
+                id: revokeSwitch
+                text: "Eliminar para todos"
+                checked: actionIsOut
+                visible: actionIsOut
+            }
+        }
+        onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)
+    }
 }

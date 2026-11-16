@@ -6,9 +6,9 @@ QT += quick network
 
 PKGCONFIG += sailfishapp
 
-# TDLib (bundled shared library, C JSON interface)
-INCLUDEPATH += $$PWD/tdlib/include
-LIBS += -L$$PWD/tdlib/lib -ltdjson
+# TDLib: built for the target and installed into its /usr/lib64 + /usr/include
+# (see scripts/build-tdlib.sh). The shared library is bundled with the app.
+LIBS += -ltdjson
 
 SOURCES += \
     src/main.cpp \
@@ -34,8 +34,3 @@ DISTFILES += \
     harbour-sailgram.desktop
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172 256x256
-
-# Bundle libtdjson with the app (private lib dir, correct RPATH via sailfishapp)
-tdlib.files = tdlib/lib/libtdjson.so*
-tdlib.path = /usr/share/$$TARGET/lib
-INSTALLS += tdlib

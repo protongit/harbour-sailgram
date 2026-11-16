@@ -280,7 +280,7 @@ signals:
     void chatJoined(qint64 chatId);
     void linkCreated(const QString &link);
     void sessionsReady(const QVariantMap &sessionsData);
-    void storageReady(const QVariantMap &stats);
+    void storageReady(const QVariantMap &statsData);
     void stickersReady(const QVariantList &sets);
     void membersReady(const QVariantList &membersList);
     void adminsReady(const QVariantMap &admins);

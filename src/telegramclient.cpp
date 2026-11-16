@@ -77,7 +77,10 @@ QString TelegramClient::settingsPath() const
 
 QString TelegramClient::dataPath(const QString &subdir) const
 {
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QLatin1Char('/') + subdir;
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (m_selfTest)
+        base += QStringLiteral("/selftest");
+    const QString dir = base + QLatin1Char('/') + subdir;
     QDir().mkpath(dir);
     return dir;
 }
@@ -2151,7 +2154,7 @@ QVariantMap TelegramClient::activeSessions()
 void TelegramClient::terminateSession(qint64 sessionId)
 {
     QJsonObject req = makeRequest(QStringLiteral("terminateSession"));
-    req.insert(QStringLiteral("session_id"), sessionId);
+    req.insert(QStringLiteral("session_id"), QString::number(sessionId));
     sendRequest(req, [this](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok"))
             activeSessions();
@@ -2444,7 +2447,7 @@ QVariantList TelegramClient::stickerSets()
             for (const QJsonValue &v : sets) {
                 const QJsonObject s = v.toObject();
                 QVariantMap e;
-                e.insert(QStringLiteral("id"), s.value(QStringLiteral("id")).toVariant().toLongLong());
+                e.insert(QStringLiteral("id"), s.value(QStringLiteral("id")).toString());
                 e.insert(QStringLiteral("title"), s.value(QStringLiteral("title")).toString());
                 e.insert(QStringLiteral("name"), s.value(QStringLiteral("name")).toString());
                 e.insert(QStringLiteral("size"), s.value(QStringLiteral("size")).toInt());
@@ -2465,7 +2468,7 @@ QVariantList TelegramClient::stickerSets()
 QVariantList TelegramClient::stickerSet(const QString &setId)
 {
     QJsonObject req = makeRequest(QStringLiteral("getStickerSet"));
-    req.insert(QStringLiteral("set_id"), setId.toLongLong());
+    req.insert(QStringLiteral("set_id"), setId);
     sendRequest(req, [this](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("stickerSet")) {
             const QJsonArray stickers = resp.value(QStringLiteral("stickers")).toArray();
@@ -2539,7 +2542,7 @@ void TelegramClient::searchStickerSet(const QString &name)
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("stickerSet")) {
             QVariantList list;
             QVariantMap e;
-            e.insert(QStringLiteral("id"), resp.value(QStringLiteral("id")).toVariant().toLongLong());
+            e.insert(QStringLiteral("id"), resp.value(QStringLiteral("id")).toString());
             e.insert(QStringLiteral("title"), resp.value(QStringLiteral("title")).toString());
             e.insert(QStringLiteral("name"), resp.value(QStringLiteral("name")).toString());
             list.append(e);
