@@ -135,8 +135,8 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 ## Sistema
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Notificaciones del sistema | ✅ | Nemo Notifications (app en ejecución) |
-| Notificaciones en segundo plano | ⬜ | daemon systemd user + D-Bus |
+| Notificaciones del sistema | ✅ | Nemo Notifications (UI) + freedesktop Notify (daemon) |
+| Notificaciones en segundo plano | ✅ | sailgramd (systemd user + D-Bus), TDLib siempre activo |
 | Cover con no leídos | ✅ | |
 | Compartir desde otras apps | ⬜ | Sailfish.TransferEngine |
 | Sandbox sailjail | ✅ | Internet |

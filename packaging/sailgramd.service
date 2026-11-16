@@ -1,0 +1,14 @@
+[Unit]
+Description=Sailgram Telegram daemon
+After=dbus.service
+PartOf=default.target
+
+[Service]
+Type=dbus
+BusName=org.hensip.sailgram
+ExecStart=/usr/bin/sailgramd
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

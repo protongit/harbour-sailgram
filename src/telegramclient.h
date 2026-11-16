@@ -11,6 +11,7 @@
 #include <functional>
 
 #include "tdjsonclient.h"
+#include "dbustdjsonclient.h"
 #include "chatlistmodel.h"
 #include "messagelistmodel.h"
 #include "userlistmodel.h"
@@ -67,6 +68,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(int totalUnreadMuted READ totalUnreadMuted NOTIFY unreadCountChanged)
     Q_PROPERTY(bool useTestDc READ useTestDc WRITE setUseTestDc NOTIFY useTestDcChanged)
     Q_PROPERTY(QString version READ version CONSTANT)
+    Q_PROPERTY(bool proxyMode READ proxyMode CONSTANT)
 
 public:
     explicit TelegramClient(QObject *parent = nullptr);
@@ -112,6 +114,7 @@ public:
     bool useTestDc() const { return m_useTestDc; }
     void setUseTestDc(bool v);
     QString version() const { return QStringLiteral("0.1.0"); }
+    bool proxyMode() const { return m_proxyMode; }
 
     // ---- lifecycle ----
     Q_INVOKABLE void start();
@@ -270,8 +273,16 @@ public:
     void ensureUser(qint64 userId);
     void ensureChat(qint64 chatId);
 
-    // Self-test entry (headless, test datacenter). Returns exit code.
+    // Self-test entry (headless). Returns exit code.
     int runSelfTest();
+
+    // Daemon mode: own TDLib, publish notifications, serve D-Bus clients.
+    void setDaemonMode(bool v) { m_daemonMode = v; }
+    Q_INVOKABLE void setUiActive(bool active);
+
+    // Raw JSON channel (used by the D-Bus daemon to serve UI clients).
+    void sendRawJson(const QJsonObject &obj);
+    QJsonObject executeRawJson(const QJsonObject &obj);
 
 signals:
     void authStateChanged();
@@ -309,6 +320,7 @@ signals:
     void operationFailed(const QString &op, const QString &error);
     void notificationRequested(qint64 chatId, const QString &title, const QString &text);
     void qrLoginLink(const QString &link);
+    void tdJsonReceived(const QJsonObject &obj);
 
 private slots:
     void onResponse(const QJsonObject &response);
@@ -338,7 +350,9 @@ private:
     void updateBotKeyboard(const QJsonObject &message);
     void clearBotKeyboard();
 
-    TdJsonClient m_td;
+    TdJsonClient *m_td;
+    bool m_proxyMode;
+    bool m_daemonMode;
     quint64 m_nextExtra;
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
 

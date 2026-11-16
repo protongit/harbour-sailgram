@@ -29,9 +29,23 @@ notifications and more.
 %build
 %qmake5
 %make_build
+mkdir -p daemon-build
+cd daemon-build
+qmake -qt=5 ../sailgramd.pro
+%make_build
+cd ..
 
 %install
 %qmake5_install
+
+cd daemon-build
+make install INSTALL_ROOT=%{buildroot}
+cd ..
+
+# systemd user unit + D-Bus activation + sailjail permission
+install -Dpm0644 packaging/sailgramd.service %{buildroot}/usr/lib/systemd/user/sailgramd.service
+install -Dpm0644 packaging/org.hensip.sailgram.service %{buildroot}%{_datadir}/dbus-1/services/org.hensip.sailgram.service
+install -Dpm0644 packaging/SailgramDaemon.permission %{buildroot}/etc/sailjail/permissions/SailgramDaemon.permission
 
 desktop-file-install --delete-original       \
   --dir %{buildroot}%{_datadir}/applications             \
@@ -45,6 +59,10 @@ cp -a %{_libdir}/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
 %files
 %defattr(-,root,root,-)
 %{_bindir}/%{name}
+%{_bindir}/sailgramd
+/usr/lib/systemd/user/sailgramd.service
+%{_datadir}/dbus-1/services/org.hensip.sailgram.service
+/etc/sailjail/permissions/SailgramDaemon.permission
 %{_datadir}/%{name}
 %{_datadir}/applications/%{name}.desktop
 %{_datadir}/icons/hicolor/86x86/apps/%{name}.png
@@ -52,3 +70,16 @@ cp -a %{_libdir}/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
 %{_datadir}/icons/hicolor/128x128/apps/%{name}.png
 %{_datadir}/icons/hicolor/172x172/apps/%{name}.png
 %{_datadir}/icons/hicolor/256x256/apps/%{name}.png
+
+%post
+if [ -d /home/defaultuser ]; then
+  mkdir -p /home/defaultuser/.config/systemd/user/default.target.wants
+  ln -sf /usr/lib/systemd/user/sailgramd.service \
+    /home/defaultuser/.config/systemd/user/default.target.wants/sailgramd.service
+  chown -R defaultuser:defaultuser /home/defaultuser/.config/systemd/user
+fi
+
+%postun
+if [ "$1" = "0" ] && [ -d /home/defaultuser ]; then
+  rm -f /home/defaultuser/.config/systemd/user/default.target.wants/sailgramd.service
+fi

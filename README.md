@@ -32,13 +32,22 @@ Resumen:
 ## Arquitectura
 
 ```
-QML (Silica)  <->  TelegramClient (C++, QObject)  <->  TdJsonClient (hilo receive)
+QML (Silica)  <->  TelegramClient (C++, QObject)  <->  TdJsonClient (transporte)
                                                           |
-                                                    libtdjson.so (TDLib)
-                                                          |
-                                                    Servidores Telegram (MTProto)
+                                          +---------------+---------------+
+                                          | (local)                       | (D-Bus, por defecto)
+                                    libtdjson.so                    sailgramd (systemd --user)
+                                          |                               |
+                                          +----------+--------------------+
+                                                     |
+                                             Servidores Telegram (MTProto)
 ```
 
+- `sailgramd`: daemon en segundo plano que posee la instancia TDLib. Publica
+  notificaciones del sistema aunque la UI esté cerrada. Servicio D-Bus
+  `org.hensip.sailgram` (activación por systemd user + D-Bus service).
+- La UI se conecta al daemon por D-Bus (`DBusTdJsonClient`); si no está
+  disponible, usa TDLib en proceso (`SAILGRAM_LOCAL=1` fuerza modo local).
 - `src/tdjsonclient.*`: wrapper de la interfaz C JSON de TDLib; hilo dedicado
   para `td_json_client_receive`.
 - `src/telegramclient.*`: controlador principal; máquina de estados de auth,

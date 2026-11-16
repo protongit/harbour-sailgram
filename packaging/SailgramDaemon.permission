@@ -1,0 +1,3 @@
+# SailgramDaemon: talk to the sailgramd background daemon
+dbus-user.talk org.hensip.sailgram
+dbus-user.broadcast org.hensip.sailgram=org.hensip.sailgram.*@/*

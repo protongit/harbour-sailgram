@@ -25,6 +25,9 @@ static const char *kDefaultApiHash = "014b35b6184100b085b0d0572f9b5103";
 
 TelegramClient::TelegramClient(QObject *parent)
     : QObject(parent)
+    , m_td(nullptr)
+    , m_proxyMode(false)
+    , m_daemonMode(false)
     , m_nextExtra(1)
     , m_authCodeLength(5)
     , m_useTestDc(false)
@@ -48,8 +51,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_archiveLoaded(false)
     , m_selfTest(false)
 {
-    connect(&m_td, &TdJsonClient::responseReceived, this, &TelegramClient::onResponse);
-    connect(&m_td, &TdJsonClient::updateReceived, this, &TelegramClient::onUpdate);
+    // transport created in start()
 
     m_typingTimer.setSingleShot(true);
     m_typingTimer.setInterval(6000);
@@ -66,7 +68,12 @@ TelegramClient::TelegramClient(QObject *parent)
 
 TelegramClient::~TelegramClient()
 {
-    m_td.stopClient();
+    if (m_td) {
+        disconnect(m_td, nullptr, this, nullptr);
+        m_td->stopClient();
+        delete m_td;
+        m_td = nullptr;
+    }
 }
 
 QString TelegramClient::settingsPath() const
@@ -132,11 +139,12 @@ void TelegramClient::sendRequest(const QJsonObject &request, std::function<void(
     req.insert(QStringLiteral("@extra"), QString::number(extra));
     if (callback)
         m_callbacks.insert(extra, callback);
-    m_td.send(req);
+    m_td->send(req);
 }
 
 void TelegramClient::onResponse(const QJsonObject &response)
 {
+    emit tdJsonReceived(response);
     const QString extraStr = response.value(QStringLiteral("@extra")).toString();
     const quint64 extra = extraStr.toULongLong();
     const QString type = response.value(QStringLiteral("@type")).toString();
@@ -181,10 +189,68 @@ void TelegramClient::start()
     if (m_started)
         return;
     m_started = true;
-    m_td.startClient();
+
+    // Transport selection: the sailgramd daemon owns TDLib when available
+    // (notifications keep working with the UI closed). SAILGRAM_LOCAL=1 or
+    // the headless self-test force an in-process instance.
+    const bool forceLocal = m_selfTest || m_daemonMode || qgetenv("SAILGRAM_LOCAL") == "1";
+    if (!forceLocal) {
+        DBusTdJsonClient *dbus = new DBusTdJsonClient(this);
+        dbus->startClient();
+        if (dbus->isRunning()) {
+            m_td = dbus;
+            m_proxyMode = true;
+        } else {
+            delete dbus;
+        }
+    }
+    if (!m_td) {
+        TdJsonClient *local = new TdJsonClient(this);
+        local->startClient();
+        m_td = local;
+        m_proxyMode = false;
+    }
+    connect(m_td, &TdJsonClient::responseReceived, this, &TelegramClient::onResponse);
+    connect(m_td, &TdJsonClient::updateReceived, this, &TelegramClient::onUpdate);
+    connect(m_td, &TdJsonClient::clientClosed, this, [this]() {
+        // Daemon died: fall back to a local TDLib instance.
+        if (m_proxyMode && m_started) {
+            qWarning() << "Falling back to local TDLib";
+            m_td->deleteLater();
+            TdJsonClient *local = new TdJsonClient(this);
+            local->startClient();
+            m_td = local;
+            m_proxyMode = false;
+            connect(m_td, &TdJsonClient::responseReceived, this, &TelegramClient::onResponse);
+            connect(m_td, &TdJsonClient::updateReceived, this, &TelegramClient::onUpdate);
+            sendRequest(makeRequest(QStringLiteral("getAuthorizationState")));
+        }
+    });
+
     // TDLib will send updateAuthorizationState(waitTdlibParameters).
     // Nudge it in case the update was emitted before connections were ready.
     sendRequest(makeRequest(QStringLiteral("getAuthorizationState")));
+}
+
+void TelegramClient::setUiActive(bool active)
+{
+    if (m_proxyMode) {
+        DBusTdJsonClient *dbus = static_cast<DBusTdJsonClient*>(m_td);
+        dbus->setUiActive(active);
+    }
+}
+
+void TelegramClient::sendRawJson(const QJsonObject &obj)
+{
+    if (m_td)
+        m_td->send(obj);
+}
+
+QJsonObject TelegramClient::executeRawJson(const QJsonObject &obj)
+{
+    if (m_td)
+        return m_td->execute(obj);
+    return QJsonObject();
 }
 
 void TelegramClient::sendTdlibParameters()
@@ -219,13 +285,16 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
     QString info;
 
     if (type == QLatin1String("authorizationStateWaitTdlibParameters")) {
-        sendTdlibParameters();
+        if (!m_proxyMode)
+            sendTdlibParameters();
         newState = QStringLiteral("waitParameters");
     } else if (type == QLatin1String("authorizationStateWaitEncryptionKey")) {
-        QJsonObject req = makeRequest(QStringLiteral("checkDatabaseEncryptionKey"));
-        const QByteArray keyBytes = QByteArray::fromHex(encryptionKey().toLatin1());
-        req.insert(QStringLiteral("encryption_key"), QString::fromLatin1(keyBytes.toBase64()));
-        sendRequest(req);
+        if (!m_proxyMode) {
+            QJsonObject req = makeRequest(QStringLiteral("checkDatabaseEncryptionKey"));
+            const QByteArray keyBytes = QByteArray::fromHex(encryptionKey().toLatin1());
+            req.insert(QStringLiteral("encryption_key"), QString::fromLatin1(keyBytes.toBase64()));
+            sendRequest(req);
+        }
         newState = QStringLiteral("waitEncryptionKey");
     } else if (type == QLatin1String("authorizationStateWaitPhoneNumber")) {
         newState = QStringLiteral("waitPhoneNumber");
@@ -271,8 +340,10 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
                 });
             }
         });
-        loadMoreChats();
-        loadContacts();
+        if (!m_daemonMode) {
+            loadMoreChats();
+            loadContacts();
+        }
     } else if (type == QLatin1String("authorizationStateLoggingOut")) {
         newState = QStringLiteral("loggingOut");
     } else if (type == QLatin1String("authorizationStateClosing")) {
@@ -280,7 +351,19 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
     } else if (type == QLatin1String("authorizationStateClosed")) {
         newState = QStringLiteral("closed");
         m_started = false;
-        m_td.stopClient();
+        disconnect(m_td, nullptr, this, nullptr);
+        m_td->stopClient();
+        m_td->deleteLater();
+        m_td = nullptr;
+        if (m_daemonMode) {
+            // Keep serving D-Bus clients with a fresh TDLib instance.
+            TdJsonClient *local = new TdJsonClient(this);
+            local->startClient();
+            m_td = local;
+            m_started = true;
+            connect(m_td, &TdJsonClient::responseReceived, this, &TelegramClient::onResponse);
+            connect(m_td, &TdJsonClient::updateReceived, this, &TelegramClient::onUpdate);
+        }
         // Reset caches so a new login starts clean.
         m_chats.clear();
         m_users.clear();
@@ -384,6 +467,7 @@ void TelegramClient::logout()
 
 void TelegramClient::onUpdate(const QJsonObject &update)
 {
+    emit tdJsonReceived(update);
     const QString type = update.value(QStringLiteral("@type")).toString();
     handleUpdate(type, update);
 }
@@ -618,7 +702,7 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
             const QJsonObject chat = m_chats.value(chatId);
             const QJsonObject ns = chat.value(QStringLiteral("notification_settings")).toObject();
             const bool muted = ns.value(QStringLiteral("mute_for")).toInt() != 0;
-            if (!muted) {
+            if (!muted && !m_proxyMode) {
                 emit notificationRequested(chatId,
                                            chat.value(QStringLiteral("title")).toString(),
                                            plainMessageText(msg));
@@ -1023,6 +1107,8 @@ void TelegramClient::openChat(qint64 chatId)
     m_messages.clear();
     m_messages_cache.clear();
     clearBotKeyboard();
+    if (m_proxyMode)
+        static_cast<DBusTdJsonClient*>(m_td)->setOpenChat(chatId);
     emit currentChatChanged();
     emit currentChatReplyToChanged();
     emit typingTextChanged();
@@ -1044,6 +1130,8 @@ void TelegramClient::closeChat()
     QJsonObject closeReq = makeRequest(QStringLiteral("closeChat"));
     closeReq.insert(QStringLiteral("chat_id"), m_currentChatId);
     sendRequest(closeReq);
+    if (m_proxyMode)
+        static_cast<DBusTdJsonClient*>(m_td)->setOpenChat(0);
     m_currentChatId = 0;
     m_replyToId = 0;
     m_messages.clear();
@@ -3438,7 +3526,7 @@ int TelegramClient::runSelfTest()
             // Synchronous execute API check (works pre-auth).
             QJsonObject ge = makeRequest(QStringLiteral("getTextEntities"));
             ge.insert(QStringLiteral("text"), QStringLiteral("hola **mundo** https://telegram.org"));
-            const QJsonObject ents = m_td.execute(ge);
+            const QJsonObject ents = m_td->execute(ge);
             if (ents.value(QStringLiteral("@type")).toString() == QLatin1String("textEntities")) {
                 fprintf(stderr, "[selftest] getTextEntities OK (%d entities)\n",
                         ents.value(QStringLiteral("entities")).toArray().size());
@@ -3607,6 +3695,7 @@ int TelegramClient::runSelfTest()
         failReason = QStringLiteral("timeout");
     if (!ok)
         fprintf(stderr, "[selftest] FAIL: %s\n", qPrintable(failReason));
-    m_td.stopClient();
+    if (m_td)
+        m_td->stopClient();
     return ok ? 0 : 1;
 }

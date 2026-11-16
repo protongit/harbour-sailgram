@@ -11,6 +11,9 @@
  * A dedicated thread runs the receive loop; send() is thread-safe.
  * Responses (objects carrying @extra) and updates are emitted as signals
  * queued to the receiver's thread.
+ *
+ * Subclass DBusTdJsonClient implements the same interface over D-Bus,
+ * forwarding to the sailgramd daemon which owns the TDLib instance.
  */
 class TdJsonClient : public QThread
 {
@@ -19,13 +22,13 @@ public:
     explicit TdJsonClient(QObject *parent = nullptr);
     ~TdJsonClient() override;
 
-    void startClient();
-    void stopClient();
+    virtual void startClient();
+    virtual void stopClient();
 
     // Asynchronous request; response arrives via responseReceived with @extra.
-    void send(const QJsonObject &request);
+    virtual void send(const QJsonObject &request);
     // Synchronous request (only for *Execute-able methods like getTextEntities).
-    QJsonObject execute(const QJsonObject &request);
+    virtual QJsonObject execute(const QJsonObject &request);
 
     bool isRunning() const { return m_running.load(); }
 
@@ -37,7 +40,6 @@ signals:
 protected:
     void run() override;
 
-private:
     void *m_client;
     QAtomicInt m_running;
     QMutex m_sendMutex;

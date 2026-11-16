@@ -2,7 +2,7 @@ TARGET = harbour-sailgram
 
 CONFIG += sailfishapp
 CONFIG += c++11 link_pkgconfig
-QT += quick network
+QT += quick network dbus
 
 PKGCONFIG += sailfishapp
 
@@ -13,6 +13,7 @@ LIBS += -ltdjson
 SOURCES += \
     src/main.cpp \
     src/tdjsonclient.cpp \
+    src/dbustdjsonclient.cpp \
     src/telegramclient.cpp \
     src/chatlistmodel.cpp \
     src/messagelistmodel.cpp \
@@ -22,6 +23,7 @@ SOURCES += \
 
 HEADERS += \
     src/tdjsonclient.h \
+    src/dbustdjsonclient.h \
     src/telegramclient.h \
     src/chatlistmodel.h \
     src/messagelistmodel.h \

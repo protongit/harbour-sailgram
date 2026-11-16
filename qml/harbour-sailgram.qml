@@ -42,6 +42,12 @@ ApplicationWindow {
 
     Component.onCompleted: startTimer.start()
 
+    onApplicationActiveChanged: {
+        tg.setUiActive(applicationActive)
+        if (applicationActive)
+            messengerNotification.close()
+    }
+
     Connections {
         target: tg
         onAuthStateChanged: navTimer.restart()
