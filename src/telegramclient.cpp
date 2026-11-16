@@ -277,9 +277,26 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
         newState = QStringLiteral("closed");
         m_started = false;
         m_td.stopClient();
-        if (m_selfTest) {
-            // handled by self test flow
-        }
+        // Reset caches so a new login starts clean.
+        m_chats.clear();
+        m_users.clear();
+        m_messages_cache.clear();
+        m_files.clear();
+        m_basicGroups.clear();
+        m_supergroups.clear();
+        m_fullInfoCache.clear();
+        m_contactIds.clear();
+        m_myId = 0;
+        m_me = QJsonObject();
+        m_myFullInfo = QJsonObject();
+        m_currentChatId = 0;
+        m_chatList.resetChats(QVector<qint64>());
+        m_archiveList.resetChats(QVector<qint64>());
+        m_messages.clear();
+        m_contacts.clear();
+        emit meChanged();
+        emit currentChatChanged();
+        emit unreadCountChanged();
     }
 
     if (!newState.isEmpty() && newState != m_authState) {
@@ -338,15 +355,17 @@ void TelegramClient::resendCode()
     sendRequest(req);
 }
 
+void TelegramClient::requestQrLogin()
+{
+    clearError();
+    QJsonObject req = makeRequest(QStringLiteral("requestQrCodeAuthentication"));
+    req.insert(QStringLiteral("other_user_ids"), QJsonArray());
+    sendRequest(req);
+}
+
 void TelegramClient::cancelAuth()
 {
-    // Go back to the phone number step.
-    sendRequest(makeRequest(QStringLiteral("getAuthorizationState")), [this](const QJsonObject &resp) {
-        Q_UNUSED(resp);
-    });
-    QJsonObject req = makeRequest(QStringLiteral("setAuthenticationPhoneNumber"));
-    req.insert(QStringLiteral("phone_number"), QString());
-    // TDLib has no direct "back"; logging out resets to waitPhoneNumber.
+    // Logging out resets the flow to the phone number step.
     logout();
 }
 

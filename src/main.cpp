@@ -4,6 +4,7 @@
 #include <sailfishapp.h>
 
 #include "telegramclient.h"
+#include "qrimageprovider.h"
 
 int main(int argc, char *argv[])
 {
@@ -24,6 +25,7 @@ int main(int argc, char *argv[])
 
     TelegramClient client;
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);
+    view->engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
 
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-sailgram.qml")));
     view->show();

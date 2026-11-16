@@ -9,7 +9,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Login con teléfono + código SMS/app | ✅ | AuthPhonePage/AuthCodePage |
 | Verificación en dos pasos (2FA) | ✅ | AuthPasswordPage + TwoFactorPage |
 | Registro de cuenta nueva | ✅ | AuthRegisterPage |
-| Login por QR (vincular dispositivo) | 🔶 | Enlace tg://login visible y copiable; falta renderizar el QR como imagen |
+| Login por QR (vincular dispositivo) | ✅ | requestQrCodeAuthentication + QR renderizado (qrcodegen) |
 | Login por email | ⬜ | Estados TDLib manejados, falta UI |
 | Reenvío de código | ✅ | |
 | Cerrar sesión | ✅ | |

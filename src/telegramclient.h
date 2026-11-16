@@ -118,6 +118,7 @@ public:
     Q_INVOKABLE void submitPassword(const QString &password);
     Q_INVOKABLE void registerUser(const QString &firstName, const QString &lastName);
     Q_INVOKABLE void resendCode();
+    Q_INVOKABLE void requestQrLogin();
 
     // ---- chats ----
     Q_INVOKABLE void loadMoreChats();

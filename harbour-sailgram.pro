@@ -16,14 +16,18 @@ SOURCES += \
     src/telegramclient.cpp \
     src/chatlistmodel.cpp \
     src/messagelistmodel.cpp \
-    src/userlistmodel.cpp
+    src/userlistmodel.cpp \
+    src/qrimageprovider.cpp \
+    src/qrcodegen.cpp
 
 HEADERS += \
     src/tdjsonclient.h \
     src/telegramclient.h \
     src/chatlistmodel.h \
     src/messagelistmodel.h \
-    src/userlistmodel.h
+    src/userlistmodel.h \
+    src/qrimageprovider.h \
+    src/qrcodegen.hpp
 
 DISTFILES += \
     qml/harbour-sailgram.qml \
