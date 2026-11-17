@@ -1,6 +1,6 @@
 Name:       harbour-sailgram
 Summary:    Telegram client for Sailfish OS
-Version:    0.1.0
+Version:    0.1.1
 Release:    1
 License:    GPL-3.0-or-later
 URL:        https://github.com/protongit/harbour-sailgram
@@ -92,6 +92,13 @@ if [ -d /home/defaultuser ]; then
   ln -sf /usr/lib/systemd/user/sailgramd.service \
     /home/defaultuser/.config/systemd/user/default.target.wants/sailgramd.service
   chown -R defaultuser:defaultuser /home/defaultuser/.config/systemd/user
+  # Best effort: make the new unit known to the running user manager.
+  runuser -u defaultuser -- env XDG_RUNTIME_DIR=/run/user/100000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/100000/dbus/user_bus_socket \
+    systemctl --user daemon-reload >/dev/null 2>&1 || :
+  runuser -u defaultuser -- env XDG_RUNTIME_DIR=/run/user/100000 \
+    DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/100000/dbus/user_bus_socket \
+    systemctl --user start sailgramd.service >/dev/null 2>&1 || :
 fi
 
 %postun

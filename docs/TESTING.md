@@ -96,6 +96,20 @@ La QML `SailgramShare.qml` (cargada fuera de proceso por el diálogo de
 compartir de Sailfish) envía el contenido al daemon/UI por D-Bus (`Share`),
 que abre el selector de chat (`ForwardPage` en modo compartir).
 
+## 6b. Corrección: UI atascada en "Conectando con Telegram…"
+
+Causa: al adjuntarse a un daemon ya en marcha, la respuesta inicial a
+`getAuthorizationState` llega como **respuesta** (con `@extra`), no como update;
+el cliente solo procesaba updates y nunca salía de la pantalla de carga.
+
+Corrección: `TelegramClient::onResponse()` procesa cualquier objeto
+`authorizationState*` recibido como respuesta. Verificado:
+
+```
+[I] DBusTdJsonClient: connected to sailgramd
+[I] authState: "waitPhoneNumber"
+```
+
 ## 7. Instalación en el dispositivo (paso manual del usuario)
 
 La instalación del RPM requiere la contraseña de modo desarrollador

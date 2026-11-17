@@ -262,6 +262,13 @@ void TelegramClient::onResponse(const QJsonObject &response)
     const quint64 extra = extraStr.toULongLong();
     const QString type = response.value(QStringLiteral("@type")).toString();
 
+    // The initial getAuthorizationState reply arrives as a response (with
+    // @extra), not as an update. Without this, a UI attaching to an already
+    // running daemon never learns the current auth state.
+    if (type.startsWith(QLatin1String("authorizationState"))) {
+        handleAuthState(response);
+    }
+
     if (type == QLatin1String("error")) {
         const QString errorText = response.value(QStringLiteral("message")).toString();
         qWarning() << "TDLib error:" << errorText << "for request extra" << extra;
@@ -512,6 +519,7 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
     if (!newState.isEmpty() && newState != m_authState) {
         m_authState = newState;
         m_authInfo = info;
+        qInfo() << "authState:" << newState;
         emit authStateChanged();
         emit authInfoChanged();
     } else if (info != m_authInfo) {
