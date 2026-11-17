@@ -192,6 +192,7 @@ public:
     Q_INVOKABLE void renameForumTopic(qint64 chatId, int topicId, const QString &name);
     Q_INVOKABLE void pinForumTopic(qint64 chatId, int topicId, bool pin);
     Q_INVOKABLE QVariantMap lottieInfo(const QString &path);
+    Q_INVOKABLE QVariantList waveformValues(const QString &base64);
     Q_INVOKABLE void openBotStart(const QString &username, const QString &param);
     Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
@@ -271,6 +272,7 @@ public:
     Q_INVOKABLE void setSlowMode(qint64 chatId, int seconds);
     Q_INVOKABLE void setDiscussionGroup(qint64 chatId, qint64 discussionChatId);
     Q_INVOKABLE void loadChatStatistics(qint64 chatId);
+    Q_INVOKABLE void loadChatEventLog(qint64 chatId);
     Q_INVOKABLE void setChatBackground(qint64 chatId, const QString &imagePath);
     Q_INVOKABLE void setChatAutoDelete(qint64 chatId, int seconds);
     Q_INVOKABLE QVariantMap takePendingShare();
@@ -396,6 +398,7 @@ signals:
     void membersReady(const QVariantList &membersList);
     void adminsReady(const QVariantMap &admins);
     void statisticsReady(const QVariantMap &statsData);
+    void eventsReady(const QVariantList &eventsList);
     void fullInfoReady(qint64 chatId, const QVariantMap &info);
     void messageSent(qint64 chatId);
     void operationOk(const QString &op);

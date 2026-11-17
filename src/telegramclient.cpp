@@ -2103,6 +2103,26 @@ QVariantMap TelegramClient::lottieInfo(const QString &path)
     return LottieImageProvider::info(path);
 }
 
+QVariantList TelegramClient::waveformValues(const QString &base64)
+{
+    // TDLib voice-note waveform: base64 of 5-bit samples, LSB first.
+    const QByteArray data = QByteArray::fromBase64(base64.toLatin1());
+    QVariantList values;
+    if (data.isEmpty())
+        return values;
+    const int totalBits = data.size() * 8;
+    for (int bit = 0; bit + 5 <= totalBits; bit += 5) {
+        int v = 0;
+        for (int b = 0; b < 5; ++b) {
+            const int byteIndex = (bit + b) / 8;
+            const int bitIndex = (bit + b) % 8;
+            v |= ((data.at(byteIndex) >> bitIndex) & 1) << b;
+        }
+        values.append(v);
+    }
+    return values;
+}
+
 // ---------------------------------------------------------------------------
 // Forum topics
 // ---------------------------------------------------------------------------
@@ -4500,6 +4520,77 @@ void TelegramClient::loadChatStatistics(qint64 chatId)
         }
         emit statisticsReady(stats);
     });
+}
+
+void TelegramClient::loadChatEventLog(qint64 chatId)
+{
+    QJsonObject filters;
+    const char *keys[] = {"message_edits", "message_deletions", "message_pins", "member_joins",
+                          "member_leaves", "member_invites", "member_promotions", "member_restrictions",
+                          "member_tag_changes", "info_changes", "setting_changes", "invite_link_changes",
+                          "video_chat_changes", "forum_changes", "subscription_extensions"};
+    for (const char *k : keys)
+        filters.insert(QLatin1String(k), true);
+
+    QJsonObject req = makeRequest(QStringLiteral("getChatEventLog"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("query"), QString());
+    req.insert(QStringLiteral("from_event_id"), QStringLiteral("0"));
+    req.insert(QStringLiteral("limit"), 50);
+    req.insert(QStringLiteral("filters"), filters);
+    req.insert(QStringLiteral("user_ids"), QJsonArray());
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("chatEvents"))
+            return;
+        const QJsonArray events = resp.value(QStringLiteral("events")).toArray();
+        QVariantList list;
+        for (const QJsonValue &v : events) {
+            const QJsonObject e = v.toObject();
+            const QJsonObject action = e.value(QStringLiteral("action")).toObject();
+            const QString type = action.value(QStringLiteral("@type")).toString();
+            QString desc;
+            if (type == QLatin1String("chatEventMessageEdited")) desc = "editó un mensaje";
+            else if (type == QLatin1String("chatEventMessageDeleted")) desc = "eliminó un mensaje";
+            else if (type == QLatin1String("chatEventMessagePinned")) desc = "fijó un mensaje";
+            else if (type == QLatin1String("chatEventMessageUnpinned")) desc = "desfijó un mensaje";
+            else if (type == QLatin1String("chatEventPollStopped")) desc = "detuvo una encuesta";
+            else if (type == QLatin1String("chatEventMemberJoined")) desc = "se unió al grupo";
+            else if (type == QLatin1String("chatEventMemberJoinedByInviteLink")) desc = "se unió por enlace";
+            else if (type == QLatin1String("chatEventMemberJoinedByRequest")) desc = "se unió por solicitud";
+            else if (type == QLatin1String("chatEventMemberLeft")) desc = "abandonó el grupo";
+            else if (type == QLatin1String("chatEventMemberInvited")) desc = "invitó a un miembro";
+            else if (type == QLatin1String("chatEventMemberPromoted")) desc = "promovió a un administrador";
+            else if (type == QLatin1String("chatEventMemberRestricted")) desc = "restringió a un miembro";
+            else if (type == QLatin1String("chatEventMemberBanned")) desc = "baneó a un miembro";
+            else if (type == QLatin1String("chatEventTitleChanged")) desc = "cambió el título";
+            else if (type == QLatin1String("chatEventPhotoChanged")) desc = "cambió la foto";
+            else if (type == QLatin1String("chatEventDescriptionChanged")) desc = "cambió la descripción";
+            else if (type == QLatin1String("chatEventUsernameChanged")) desc = "cambió el usuario público";
+            else if (type == QLatin1String("chatEventPermissionsChanged")) desc = "cambió los permisos";
+            else if (type == QLatin1String("chatEventSlowModeDelayChanged")) desc = "cambió el modo lento";
+            else if (type == QLatin1String("chatEventInviteLinkCreated")) desc = "creó un enlace de invitación";
+            else if (type == QLatin1String("chatEventInviteLinkRevoked")) desc = "revocó un enlace de invitación";
+            else if (type == QLatin1String("chatEventLocationChanged")) desc = "cambió la ubicación";
+            else if (type == QLatin1String("chatEventLinkedChatChanged")) desc = "cambió el chat vinculado";
+            else if (type == QLatin1String("chatEventSignMessagesToggled")) desc = "cambió la firma de mensajes";
+            else desc = type.mid(9); // strip "chatEvent"
+
+            QVariantMap item;
+            item.insert(QStringLiteral("id"), e.value(QStringLiteral("id")).toString());
+            item.insert(QStringLiteral("date"), e.value(QStringLiteral("date")).toVariant().toLongLong());
+            const QJsonObject member = e.value(QStringLiteral("member_id")).toObject();
+            qint64 actorId = member.value(QStringLiteral("user_id")).toVariant().toLongLong();
+            if (actorId) {
+                ensureUser(actorId);
+                item.insert(QStringLiteral("actor"), userDisplayName(actorId));
+            } else {
+                item.insert(QStringLiteral("actor"), m_chats.value(member.value(QStringLiteral("chat_id")).toVariant().toLongLong()).value(QStringLiteral("title")).toString());
+            }
+            item.insert(QStringLiteral("description"), desc);
+            list.append(item);
+        }
+        emit eventsReady(list);
+    }, true);
 }
 
 void TelegramClient::setChatBackground(qint64 chatId, const QString &imagePath)

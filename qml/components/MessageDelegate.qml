@@ -281,6 +281,14 @@ Item {
                             y: Theme.paddingSmall
                             width: Math.min(implicitWidth, delegate.maxBubbleWidth - 3 * Theme.paddingMedium)
                             spacing: 2
+                            Image {
+                                width: parent.width
+                                height: 90
+                                visible: model.webPagePhoto !== ""
+                                source: model.webPagePhoto !== "" ? "file://" + model.webPagePhoto : ""
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
                             Label {
                                 width: parent.width
                                 text: model.webPageTitle
@@ -668,18 +676,37 @@ Item {
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
+                spacing: 4
                 Label {
                     text: "Mensaje de voz · " + tg.formatDuration(model.duration)
                     color: Theme.primaryColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
-                ProgressBar {
-                    width: Theme.itemSizeLarge
-                    minimumValue: 0
-                    maximumValue: Math.max(1, voicePlayer.duration)
-                    value: voicePlayer.position
-                    visible: voicePlayer.playbackState !== Audio.StoppedState
+
+                Item {
+                    id: waveformItem
+                    width: Math.min(delegate.maxBubbleWidth - 4 * Theme.paddingMedium - Theme.iconSizeMedium, 320)
+                    height: Theme.paddingLarge
+                    property var samples: tg.waveformValues(model.waveform)
+                    property real progress: voicePlayer.duration > 0
+                                            ? voicePlayer.position / voicePlayer.duration : 0
+
+                    Row {
+                        anchors.fill: parent
+                        spacing: 1
+                        Repeater {
+                            model: Math.min(waveformItem.samples.length, 56)
+                            delegate: Rectangle {
+                                width: Math.max(1, (waveformItem.width - (count - 1)) / Math.max(1, count))
+                                height: Math.max(2, waveformItem.height * (waveformItem.samples[index] / 31))
+                                anchors.bottom: parent.bottom
+                                radius: 1
+                                color: (index / Math.max(1, count)) < waveformItem.progress
+                                       ? Theme.highlightColor
+                                       : Theme.rgba(Theme.primaryColor, 0.5)
+                            }
+                        }
+                    }
                 }
             }
         }

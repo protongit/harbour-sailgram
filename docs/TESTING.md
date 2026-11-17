@@ -138,6 +138,18 @@ loadHistory chat 64271511 from 98207531008 got 50 messages, model rows 51
 - **Visor de imágenes**: `MediaViewerPage` con zoom por pinza (1–4×), doble
   toque para ampliar/restablecer, arrastre para desplazar y descarga del
   archivo completo si solo había miniatura.
+- **Notas de voz**: forma de onda real (muestras 5-bit de TDLib) con progreso.
+- **Enlaces**: miniatura de la página en la previsualización.
+- **Administración**: registro de acciones recientes (`getChatEventLog`).
+
+Verificación final v0.1.6 en dispositivo:
+
+```
+[qmlcheck] 49 files, 0 errors
+[historytest] PASS (settle): 51 messages for "Contacto de prueba"
+app.log: DBusTdJsonClient: connected to sailgramd / authState: "ready"
+GetStatus: running auth=ready conn=ready account=0
+```
 
 ## 7. Instalación en el dispositivo (paso manual del usuario)
 

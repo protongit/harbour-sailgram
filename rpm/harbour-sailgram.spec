@@ -1,6 +1,6 @@
 Name:       harbour-sailgram
 Summary:    Telegram client for Sailfish OS
-Version:    0.1.5
+Version:    0.1.6
 Release:    1
 License:    GPL-3.0-or-later
 URL:        https://github.com/protongit/harbour-sailgram

@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 import Sailfish.Pickers 1.0
 
 Page {
@@ -168,6 +169,13 @@ Page {
                         tg.setDiscussionGroup(adminPage.chatId, chatId)
                     }
                 }
+            }
+
+            SectionHeader { text: "Registro" }
+            NavRow {
+                text: "Acciones recientes"
+                chevron: true
+                onClicked: pageStack.push(Qt.resolvedUrl("EventLogPage.qml"), { chatId: adminPage.chatId })
             }
 
             SectionHeader { text: "Estadísticas" }

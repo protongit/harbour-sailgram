@@ -45,7 +45,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Reacciones | ✅ | Enviar y mostrar; pulsar para alternar |
 | Mensajes programados | ✅ | Programar + ver/enviar ahora/eliminar (ScheduledMessagesPage) |
 | Envío silencioso | ✅ | mantener pulsado enviar |
-| Previsualización de enlaces | ✅ | web_page |
+| Previsualización de enlaces | ✅ | Título, descripción y miniatura |
 | Copiar texto | ✅ | |
 | Estado de envío (✓/✓✓/🕓/⚠) | ✅ | |
 | Indicador "escribiendo…" | ✅ | |
@@ -61,7 +61,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Vídeos (enviar/recibir/reproducir) | ✅ | VideoPlayerPage |
 | GIFs/animaciones | ✅ | como vídeo |
 | Audio/música | ✅ | reproducción QtMultimedia |
-| Notas de voz (grabar/enviar/reproducir) | ✅ | AudioRecorder |
+| Notas de voz (grabar/enviar/reproducir) | ✅ | Grabación QAudioRecorder + forma de onda real y progreso |
 | Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
 | Stickers | ✅ | Estáticos WebP, vídeo WebM y animados TGS (Lottie vía rlottie) |
@@ -96,6 +96,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Modo lento | ✅ | GroupAdminPage (0s–1h) |
 | Canal de discusión vinculado | ✅ | Crear y vincular grupo de discusión |
 | Estadísticas | ✅ | Miembros, mensajes, lectores, medias, top senders |
+| Registro de acciones (admin) | ✅ | getChatEventLog con descripciones en español |
 
 ## Contactos
 | Funcionalidad | Estado | Notas |

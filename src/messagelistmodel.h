@@ -76,7 +76,8 @@ public:
         InvoiceTitleRole,
         InvoiceDescriptionRole,
         InvoiceAmountRole,
-        InvoiceCurrencyRole
+        InvoiceCurrencyRole,
+        WebPagePhotoRole
     };
 
     explicit MessageListModel(TelegramClient *client, QObject *parent = nullptr);

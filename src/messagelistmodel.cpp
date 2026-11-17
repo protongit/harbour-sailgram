@@ -469,6 +469,26 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         return content.value(QStringLiteral("total_amount")).toVariant().toLongLong();
     case InvoiceCurrencyRole:
         return content.value(QStringLiteral("currency")).toString();
+    case WebPagePhotoRole: {
+        const QJsonObject page = content.value(QStringLiteral("web_page")).toObject();
+        const QJsonArray sizes = page.value(QStringLiteral("photo")).toObject().value(QStringLiteral("sizes")).toArray();
+        int fid = 0;
+        for (const QJsonValue &v : sizes) {
+            const QJsonObject s = v.toObject();
+            const QString t = s.value(QStringLiteral("type")).toString();
+            if (t == QLatin1String("m") || t == QLatin1String("x")) {
+                fid = s.value(QStringLiteral("photo")).toObject().value(QStringLiteral("id")).toInt();
+                if (t == QLatin1String("x"))
+                    break;
+            }
+        }
+        if (!fid && !sizes.isEmpty())
+            fid = sizes.first().toObject().value(QStringLiteral("photo")).toObject().value(QStringLiteral("id")).toInt();
+        if (!fid)
+            return QString();
+        m_client->ensureFileDownloaded(fid, 1);
+        return m_client->filePath(fid);
+    }
     default:
         return QVariant();
     }
@@ -538,6 +558,7 @@ QHash<int, QByteArray> MessageListModel::roleNames() const
     roles[InvoiceDescriptionRole] = "invoiceDescription";
     roles[InvoiceAmountRole] = "invoiceAmount";
     roles[InvoiceCurrencyRole] = "invoiceCurrency";
+    roles[WebPagePhotoRole] = "webPagePhoto";
     return roles;
 }
 
