@@ -17,7 +17,7 @@ Page {
             PageHeader {
                 width: parent.width
                 title: "Sailgram"
-                description: tg.connectionState === "ready" ? "" : "Conectando…"
+                description: tg.connectionState === "ready" ? "" : (tg.connectionState === "updating" ? "Actualizando…" : "Conectando…")
             }
             SearchField {
                 id: searchField

@@ -393,6 +393,89 @@ int main(int argc, char *argv[])
             return 0;
         }
 
+        if (qstrcmp(argv[i], "--unreadtest") == 0) {
+            // Opens a chat with unread messages, marks the loaded ones read and
+            // checks that the unread counter goes to zero (chat list too).
+            QCoreApplication uApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(120000);
+            bool pass = false;
+            qint64 targetChat = 0;
+            int initialUnread = 0;
+            bool opened = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(&client, &TelegramClient::authStateChanged, [&]() {
+                if (client.authState() == "ready")
+                    poll->start();
+            });
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (!opened && client.chatList()->rowCount() > 0) {
+                    poll->stop();
+                    for (int i = 0; i < client.chatList()->rowCount(); ++i) {
+                        const int u = client.chatList()->data(client.chatList()->index(i),
+                                                              ChatListModel::UnreadCountRole).toInt();
+                        if (u > 0) {
+                            targetChat = client.chatList()->chatIdAt(i);
+                            initialUnread = u;
+                            break;
+                        }
+                    }
+                    if (!targetChat) {
+                        qInfo() << "[unreadtest] PASS (no unread chats)";
+                        pass = true;
+                        loop.quit();
+                        return;
+                    }
+                    opened = true;
+                    const QString title = client.chatList()->data(client.chatList()->index(0),
+                                                                  ChatListModel::TitleRole).toString();
+                    Q_UNUSED(title);
+                    qInfo() << "[unreadtest] chat" << targetChat << "unread" << initialUnread;
+                    client.openChat(targetChat);
+                    QTimer::singleShot(4000, [&]() {
+                        QVariantList ids;
+                        for (int i = 0; i < client.messages()->rowCount(); ++i) {
+                            const qint64 id = client.messages()->messageIdAt(i);
+                            const QJsonObject m = client.messageObject(id);
+                            if (!m.value(QStringLiteral("is_outgoing")).toBool())
+                                ids.append(id);
+                        }
+                        qInfo() << "[unreadtest] loaded" << client.messages()->rowCount()
+                                << "messages, marking" << ids.size() << "incoming";
+                        client.markMessagesRead(ids);
+                        poll->start();
+                    });
+                    return;
+                }
+                if (opened && targetChat) {
+                    int u = -1;
+                    for (int i = 0; i < client.chatList()->rowCount(); ++i) {
+                        if (client.chatList()->chatIdAt(i) == targetChat) {
+                            u = client.chatList()->data(client.chatList()->index(i),
+                                                        ChatListModel::UnreadCountRole).toInt();
+                            break;
+                        }
+                    }
+                    if (u == 0) {
+                        pass = true;
+                        qInfo() << "[unreadtest] PASS: unread is 0 (was" << initialUnread << ")";
+                        loop.quit();
+                    }
+                }
+            });
+            client.start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[unreadtest] FAIL";
+            client.closeChat();
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

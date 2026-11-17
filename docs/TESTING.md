@@ -187,3 +187,21 @@ ssh -t defaultuser@192.0.2.1 \
 Tras instalar, abrir Sailgram desde el launcher e iniciar sesión con un número
 real (el código llega a la app oficial de Telegram). Las pruebas 1–6 se
 ejecutaron sin instalar, con el árbol desplegado en `~/sailgram-test/`.
+## Nota sobre el arranque manual por SSH (importante)
+
+La UI lanzada a mano por SSH con `QT_QPA_PLATFORM=wayland-egl` crea una
+superficie opaca: Sailfish pinta el fondo del ambience desde lipstick y esa
+ventana sale **blanca** (no es un bug de la app). Para pruebas visuales hay
+que usar el RPM instalado (arranque normal desde el lanzador). Las pruebas
+automáticas (qmlcheck/historytest/unreadtest/...) sí pueden ejecutarse por SSH
+porque no dependen del compositor.
+
+## Marcado de leídos (v0.3.10)
+
+`ChatPage.markVisibleRead()` usa `ListView.indexAt()` con **coordenadas de
+contenido** (`contentY + y`); antes se le pasaban coordenadas de viewport y
+siempre devolvía -1, por eso los chats seguían con el contador de no leídos.
+El rango visible se envía a `viewMessages(force_read=true)`: TDLib marca como
+leído todo hasta el mensaje visible más nuevo. Se ejecuta al saltar al primer
+no leído, al hacer scroll, cada 2,5 s mientras la página está activa y al
+salir del chat.

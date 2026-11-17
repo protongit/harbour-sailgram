@@ -28,6 +28,7 @@ Page {
         if (status === PageStatus.Active && chatId !== 0) {
             chatPage.unreadJumpPending = true
             chatPage.unreadJumpRequested = false
+            chatPage.lastMarkedMessageId = 0
             unreadFallbackTimer.restart()
             tg.openChat(chatId)
             if (composer.text === "" && tg.currentChatDraft !== "")
@@ -37,6 +38,8 @@ Page {
 
     Component.onDestruction: {
         if (chatId !== 0) {
+            chatPage.unreadJumpPending = false
+            chatPage.markVisibleRead()
             tg.saveDraft(composer.text)
             tg.closeChat()
         }
@@ -119,7 +122,7 @@ Page {
                 parent: header.extraContent
                 anchors.verticalCenter: parent.verticalCenter
                 size: Math.min(Theme.itemSizeSmall, 54)
-                photoPath: tg.currentChatPhoto
+                photoPath: { var r = tg.avatarRevision; return tg.currentChatPhoto }
                 initials: tg.chatInitials(tg.currentChatTitle)
                 colorIndex: tg.avatarColor(tg.currentChatTitle)
             }
@@ -302,6 +305,7 @@ Page {
         }
         onCountChanged: chatPage.tryJumpToUnread()
         onContentYChanged: if (!chatPage.unreadJumpPending) readTimer.restart()
+        onAtYBeginningChanged: if (atYBeginning) readTimer.restart()
 
         delegate: MessageDelegate {
             hostPage: chatPage
@@ -327,6 +331,7 @@ Page {
             if (row >= 0) {
                 messageList.positionViewAtIndex(row, ListView.Center)
                 chatPage.unreadJumpPending = false
+                chatPage.lastMarkedMessageId = 0
                 readTimer.restart()
                 return
             }
@@ -340,46 +345,62 @@ Page {
         }
         messageList.positionViewAtBeginning()
         chatPage.unreadJumpPending = false
+        chatPage.lastMarkedMessageId = 0
         readTimer.restart()
     }
 
-    function markVisibleRead() {
-        if (!messageList.count)
-            return
-        var top = messageList.indexAt(messageList.width / 2, 1)
-        var bottom = messageList.indexAt(messageList.width / 2, messageList.height - 2)
-        if (top < 0 && bottom < 0)
-            return
-        if (top < 0) top = bottom
-        if (bottom < 0) bottom = top
-        var lo = Math.min(top, bottom)
-        var hi = Math.max(top, bottom)
-        var ids = []
-        for (var i = lo; i <= hi; ++i) {
-            var id = tg.messages.messageIdAt(i)
-            var info = tg.messageInfo(id)
-            if (info && info.is_outgoing !== true)
-                ids.push(id)
-        }
-        if (ids.length > 0)
-            tg.markMessagesRead(ids)
+    property real lastMarkedMessageId: 0
+
+    // Returns the [first,last] model rows whose delegates are on screen.
+    // ListView.indexAt() takes CONTENT coordinates, not viewport ones: adding
+    // contentY is what was missing (it always returned -1 before).
+    function visibleRowRange() {
+        if (messageList.height <= 0)
+            return [-1, -1]
+        var x = messageList.width / 2
+        var a = messageList.indexAt(x, messageList.contentY + 2)
+        var b = messageList.indexAt(x, messageList.contentY + messageList.height - 2)
+        if (a < 0 && b < 0)
+            return [-1, -1]
+        if (a < 0)
+            a = b
+        if (b < 0)
+            b = a
+        return [Math.min(a, b), Math.max(a, b)]
     }
 
-    Timer {
-        id: retryJumpTimer
-        interval: 600
-        onTriggered: {
-            chatPage.unreadJumpRequested = false
-            chatPage.tryJumpToUnread()
+    function markVisibleRead() {
+        if (!messageList.count || chatPage.unreadJumpPending)
+            return
+        var range = visibleRowRange()
+        var lo = range[0]
+        var hi = range[1]
+        if (lo < 0)
+            return
+        var ids = []
+        var newestId = 0
+        for (var i = lo; i <= hi; ++i) {
+            var id = tg.messages.messageIdAt(i)
+            if (id <= 0)
+                continue
+            ids.push(id)
+            if (id > newestId)
+                newestId = id
         }
+        // TDLib force-read marks every message up to the newest visible one.
+        if (ids.length === 0 || newestId <= chatPage.lastMarkedMessageId)
+            return
+        chatPage.lastMarkedMessageId = newestId
+        tg.markMessagesRead(ids)
     }
-    Timer { id: readTimer; interval: 500; onTriggered: chatPage.markVisibleRead() }
+
+    Timer { id: readTimer; interval: 400; onTriggered: chatPage.markVisibleRead() }
     Timer {
         id: readSweep
-        interval: 4000
+        interval: 2500
         repeat: true
         running: chatPage.status === PageStatus.Active
-        onTriggered: if (messageList.atYBeginning) chatPage.markVisibleRead()
+        onTriggered: chatPage.markVisibleRead()
     }
     Timer {
         id: unreadFallbackTimer

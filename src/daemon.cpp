@@ -157,6 +157,13 @@ public slots:
                                               << QStringLiteral("/usr/bin/harbour-sailgram"));
     }
 
+    // Test/QA hook: leave a chat pending for the UI without launching the
+    // installed app (OpenChat launches it through invoker).
+    void OpenChatOnly(const QString &chatId)
+    {
+        m_pendingOpenChat = chatId;
+    }
+
     QString TakePendingOpenChat()
     {
         const QString chatId = m_pendingOpenChat;

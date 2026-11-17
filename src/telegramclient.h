@@ -27,6 +27,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(QString connectionState READ connectionState NOTIFY connectionStateChanged)
     Q_PROPERTY(bool ready READ isReady NOTIFY authStateChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(int avatarRevision READ avatarRevision NOTIFY avatarRevisionChanged)
 
     // Own account
     Q_PROPERTY(qint64 myId READ myId NOTIFY meChanged)
@@ -100,6 +101,7 @@ public:
     QString connectionState() const { return m_connectionState; }
     bool isReady() const { return m_authState == QLatin1String("ready"); }
     QString lastError() const { return m_lastError; }
+    int avatarRevision() const { return m_avatarRevision; }
     qint64 myId() const { return m_myId; }
     QString myName() const;
     QString myUsername() const;
@@ -331,6 +333,7 @@ public:
     Q_INVOKABLE QVariantMap chatInfo(qint64 chatId) const;
     Q_INVOKABLE QVariantMap userInfo(qint64 userId) const;
     Q_INVOKABLE QString userPhotoPath(qint64 userId);
+    Q_INVOKABLE QString chatPhotoPath(qint64 chatId);
     QString chatAvatarPath(qint64 chatId);
     QString userAvatarPath(qint64 userId);
     Q_INVOKABLE QVariantMap messageInfo(qint64 messageId) const;
@@ -432,6 +435,7 @@ signals:
     void callChanged();
     void incomingCall(int callId, qint64 userId, bool isVideo);
     void callFinished();
+    void avatarRevisionChanged();
     void currentTopicChanged();
     void forumTopicsReady(const QVariantList &topicsList);
     void forumTopicCreated(int topicId);
@@ -500,6 +504,8 @@ private:
     qint64 m_startedAtMs;
     bool m_parametersSent;
     bool m_keySent;
+    int m_avatarRevision;
+    QSet<int> m_completedFiles;
     int m_callId;
     QString m_callState;
     qint64 m_callUserId;

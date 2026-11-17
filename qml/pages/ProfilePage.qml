@@ -39,7 +39,7 @@ Page {
             Avatar {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: Theme.itemSizeHuge * 1.5
-                photoPath: tg.userPhotoPath(userId)
+                photoPath: { var r = tg.avatarRevision; return tg.userPhotoPath(userId) }
                 initials: tg.chatInitials(info.fullName || "")
                 colorIndex: tg.avatarColor(info.fullName || "")
                 online: info.status && info.status["@type"] === "userStatusOnline"

@@ -1,6 +1,6 @@
 Name:       harbour-sailgram
 Summary:    Telegram client for Sailfish OS
-Version:    0.3.2
+Version:    0.3.10
 Release:    1
 License:    GPL-3.0-or-later
 URL:        https://github.com/protongit/harbour-sailgram
@@ -32,6 +32,11 @@ fi
 %setup -q -n %{name}-%{version}
 
 %build
+# The SDK build runs inside the source tree, so make would happily reuse
+# object files from an earlier version (main.o embeds APP_VERSION). Drop them
+# to guarantee the binary always reports the version in VERSION.
+rm -f *.o moc_*.cpp moc_*.h
+rm -f daemon-build/*.o daemon-build/moc_*.cpp daemon-build/moc_*.h
 %qmake5
 %make_build
 mkdir -p daemon-build

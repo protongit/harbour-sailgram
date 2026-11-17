@@ -97,8 +97,22 @@ ApplicationWindow {
         }
     }
 
-    Timer { id: shareCheckTimer; interval: 1200; onTriggered: app.checkPendingShare() }
-    Timer { id: openChatTimer; interval: 1200; onTriggered: app.checkPendingOpenChat() }
+    // Notification actions / shares can arrive at any time while the UI is
+    // already running, so poll instead of relying on a single shot.
+    Timer {
+        id: shareCheckTimer
+        interval: 2000
+        repeat: true
+        running: app.applicationActive && tg.authState === "ready"
+        onTriggered: app.checkPendingShare()
+    }
+    Timer {
+        id: openChatTimer
+        interval: 2000
+        repeat: true
+        running: app.applicationActive && tg.authState === "ready"
+        onTriggered: app.checkPendingOpenChat()
+    }
 
     Connections {
         target: tg

@@ -47,7 +47,7 @@ Page {
             Avatar {
                 anchors.horizontalCenter: parent.horizontalCenter
                 size: Theme.itemSizeHuge * 1.5
-                photoPath: tg.currentChatPhoto
+                photoPath: { var r = tg.avatarRevision; return tg.chatPhotoPath(chatInfoPage.chatId) }
                 initials: tg.chatInitials(info.title || "")
                 colorIndex: tg.avatarColor(info.title || "")
             }

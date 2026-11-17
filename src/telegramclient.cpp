@@ -61,6 +61,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_autoFill(0)
     , m_parametersSent(false)
     , m_keySent(false)
+    , m_avatarRevision(0)
     , m_callId(0)
     , m_callUserId(0)
     , m_callIsVideo(false)
@@ -652,6 +653,7 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
         else if (st == QLatin1String("connectionStateReady")) s = QStringLiteral("ready");
         if (s != m_connectionState) {
             m_connectionState = s;
+            qInfo() << "connectionState:" << s;
             emit connectionStateChanged();
         }
     } else if (type == QLatin1String("updateCall")) {
@@ -1147,6 +1149,11 @@ void TelegramClient::processFile(const QJsonObject &file)
         const QString path = local.value(QStringLiteral("path")).toString();
         if (!path.isEmpty())
             emit fileReady(fileId, path);
+        if (!m_completedFiles.contains(fileId)) {
+            m_completedFiles.insert(fileId);
+            ++m_avatarRevision;
+            emit avatarRevisionChanged();
+        }
     }
     m_messages.notifyFileChanged();
     m_chatList.notifyFileChanged();
@@ -1579,7 +1586,12 @@ void TelegramClient::markMessagesRead(const QVariantList &messageIds)
     req.insert(QStringLiteral("message_ids"), ids);
     req.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("@type"), QStringLiteral("messageSourceChatHistory")}});
     req.insert(QStringLiteral("force_read"), true);
-    sendRequest(req, nullptr, true);
+    qInfo() << "markMessagesRead chat" << m_currentChatId << "ids" << ids.size()
+            << "newest" << ids.last().toVariant().toLongLong();
+    sendRequest(req, [](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            qWarning() << "markMessagesRead error:" << resp.value(QStringLiteral("message")).toString();
+    }, true);
 }
 
 void TelegramClient::markAsRead()
@@ -4085,6 +4097,8 @@ QJsonObject TelegramClient::snapshotJson() const
 {
     QJsonObject snap;
     snap.insert(QStringLiteral("my_id"), QString::number(m_myId));
+    snap.insert(QStringLiteral("connection_state"), m_connectionState);
+    snap.insert(QStringLiteral("auth_state"), m_authState);
     snap.insert(QStringLiteral("me"), m_me);
     snap.insert(QStringLiteral("my_full_info"), m_myFullInfo);
     QJsonArray chats;
@@ -4118,6 +4132,12 @@ void TelegramClient::applySnapshot(const QJsonObject &snapshot)
 {
     if (snapshot.isEmpty())
         return;
+    const QString connState = snapshot.value(QStringLiteral("connection_state")).toString();
+    if (!connState.isEmpty() && connState != m_connectionState) {
+        m_connectionState = connState;
+        qInfo() << "connectionState (snapshot):" << connState;
+        emit connectionStateChanged();
+    }
     const QString myIdStr = snapshot.value(QStringLiteral("my_id")).toString();
     if (!myIdStr.isEmpty() && myIdStr != QLatin1String("0"))
         m_myId = myIdStr.toLongLong();
@@ -4696,6 +4716,18 @@ QVariantMap TelegramClient::userInfo(qint64 userId) const
     map.insert(QStringLiteral("username"), m_users.value(userId).value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
     map.insert(QStringLiteral("isPremium"), m_users.value(userId).value(QStringLiteral("is_premium")).toBool());
     return map;
+}
+
+QString TelegramClient::chatPhotoPath(qint64 chatId)
+{
+    const QJsonObject photo = m_chats.value(chatId).value(QStringLiteral("photo")).toObject();
+    int fid = photo.value(QStringLiteral("big")).toObject().value(QStringLiteral("id")).toInt();
+    if (!fid)
+        fid = photo.value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+    if (!fid)
+        return QString();
+    ensureFileDownloaded(fid, 2);
+    return filePath(fid);
 }
 
 QString TelegramClient::chatAvatarPath(qint64 chatId)

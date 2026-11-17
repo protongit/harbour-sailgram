@@ -108,7 +108,11 @@ Item {
             spacing: Theme.paddingSmall
 
             Item {
-                width: messageRoot.showSenderAvatar ? Theme.itemSizeSmall * 0.75 + Theme.paddingSmall : 0
+                // Always reserve the avatar gutter in group chats so consecutive
+                // messages from the same sender stay aligned; only the avatar
+                // itself is hidden for subsequent messages.
+                width: messageRoot.groupChat && !messageRoot.isOut
+                       ? Theme.itemSizeSmall * 0.75 + Theme.paddingSmall : 0
                 height: 1
                 Avatar {
                     visible: messageRoot.showSenderAvatar
