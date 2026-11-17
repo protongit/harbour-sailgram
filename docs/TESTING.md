@@ -161,6 +161,7 @@ Verificación final v0.2.3 en dispositivo:
 [historytest] PASS (settle): 51 messages for "Contacto de prueba"
 [filtertest] PASS total 100 needle "Contacto de prueba" filtered 2 restored 100
 [readtest] PASS: viewMessages accepted
+[calltest] PASS: call error state: "USER_ID_INVALID"   (señalización createCall llega a TDLib)
 TestNotification: method return (publicada, sin errores)
 app.log: DBusTdJsonClient: connected to sailgramd / authState: "ready"
 GetStatus: running auth=ready conn=ready account=0

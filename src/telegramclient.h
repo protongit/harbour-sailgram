@@ -67,6 +67,17 @@ class TelegramClient : public QObject
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
     Q_PROPERTY(QVariantList chatFolders READ chatFolders NOTIFY chatFoldersChanged)
     Q_PROPERTY(QVariantList storyChats READ storyChats NOTIFY storiesChanged)
+
+    // Calls (signaling only; media needs tgcalls/WebRTC)
+    Q_PROPERTY(bool callActive READ callActive NOTIFY callChanged)
+    Q_PROPERTY(int callId READ callId NOTIFY callChanged)
+    Q_PROPERTY(QString callState READ callState NOTIFY callChanged)
+    Q_PROPERTY(qint64 callUserId READ callUserId NOTIFY callChanged)
+    Q_PROPERTY(QString callUserName READ callUserName NOTIFY callChanged)
+    Q_PROPERTY(bool callIsVideo READ callIsVideo NOTIFY callChanged)
+    Q_PROPERTY(bool callIsOutgoing READ callIsOutgoing NOTIFY callChanged)
+    Q_PROPERTY(QString callEmojis READ callEmojis NOTIFY callChanged)
+    Q_PROPERTY(QString callError READ callError NOTIFY callChanged)
     Q_PROPERTY(QVariantList botKeyboard READ botKeyboard NOTIFY botKeyboardChanged)
     Q_PROPERTY(QString botKeyboardPlaceholder READ botKeyboardPlaceholder NOTIFY botKeyboardChanged)
 
@@ -130,6 +141,15 @@ public:
     void setUseTestDc(bool v);
     QString version() const { return QStringLiteral("0.1.0"); }
     bool proxyMode() const { return m_proxyMode; }
+    bool callActive() const { return m_callId != 0; }
+    int callId() const { return m_callId; }
+    QString callState() const { return m_callState; }
+    qint64 callUserId() const { return m_callUserId; }
+    QString callUserName() const;
+    bool callIsVideo() const { return m_callIsVideo; }
+    bool callIsOutgoing() const { return m_callIsOutgoing; }
+    QString callEmojis() const { return m_callEmojis; }
+    QString callError() const { return m_callError; }
 
     // ---- lifecycle ----
     Q_INVOKABLE void start();
@@ -269,6 +289,11 @@ public:
     Q_INVOKABLE QString localApiHash() const;
     Q_INVOKABLE void reloadCredentials();
     Q_INVOKABLE void testNotification();
+    Q_INVOKABLE void startCall(qint64 userId, bool isVideo);
+    Q_INVOKABLE QString callUserPhotoPath();
+    Q_INVOKABLE void acceptCall();
+    Q_INVOKABLE void discardCall();
+    Q_INVOKABLE void clearCall();
     void clearTdlibData();
     Q_INVOKABLE void setLanguage(const QString &languageCode);
     Q_INVOKABLE void setNotificationSettings(qint64 chatId, bool mute, int muteFor);
@@ -392,6 +417,9 @@ signals:
     void chatOpenedFromLink(qint64 chatId, qint64 messageId);
     void contactsImported(int count);
     void transportReady();
+    void callChanged();
+    void incomingCall(int callId, qint64 userId, bool isVideo);
+    void callFinished();
     void currentTopicChanged();
     void forumTopicsReady(const QVariantList &topicsList);
     void forumTopicCreated(int topicId);
@@ -459,6 +487,14 @@ private:
     int m_autoFill;
     bool m_parametersSent;
     bool m_keySent;
+    int m_callId;
+    QString m_callState;
+    qint64 m_callUserId;
+    QString m_callUserName;
+    bool m_callIsVideo;
+    bool m_callIsOutgoing;
+    QString m_callEmojis;
+    QString m_callError;
 
     QString m_authState;
     QString m_authInfo;

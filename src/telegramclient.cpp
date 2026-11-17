@@ -61,6 +61,10 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_autoFill(0)
     , m_parametersSent(false)
     , m_keySent(false)
+    , m_callId(0)
+    , m_callUserId(0)
+    , m_callIsVideo(false)
+    , m_callIsOutgoing(false)
     , m_totalUnread(0)
     , m_totalUnreadMuted(0)
     , m_chatsLoaded(false)
@@ -643,6 +647,43 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
             m_connectionState = s;
             emit connectionStateChanged();
         }
+    } else if (type == QLatin1String("updateCall")) {
+        const QJsonObject call = u.value(QStringLiteral("call")).toObject();
+        const int callId = call.value(QStringLiteral("id")).toInt();
+        const QJsonObject st = call.value(QStringLiteral("state")).toObject();
+        const QString stType = st.value(QStringLiteral("@type")).toString();
+        m_callId = callId;
+        m_callUserId = call.value(QStringLiteral("user_id")).toVariant().toLongLong();
+        m_callIsVideo = call.value(QStringLiteral("is_video")).toBool();
+        m_callIsOutgoing = call.value(QStringLiteral("is_outgoing")).toBool();
+        ensureUser(m_callUserId);
+        if (stType == QLatin1String("callStatePending")) {
+            const bool incoming = !st.value(QStringLiteral("is_created")).toBool()
+                    && st.value(QStringLiteral("is_received")).toBool();
+            m_callState = incoming ? QStringLiteral("incoming") : QStringLiteral("pending");
+            if (incoming)
+                emit incomingCall(callId, m_callUserId, m_callIsVideo);
+        } else if (stType == QLatin1String("callStateExchangingKeys")) {
+            m_callState = QStringLiteral("exchangingKeys");
+        } else if (stType == QLatin1String("callStateReady")) {
+            m_callState = QStringLiteral("ready");
+            QStringList emojis;
+            const QJsonArray arr = st.value(QStringLiteral("emojis")).toArray();
+            for (const QJsonValue &v : arr)
+                emojis << v.toString();
+            m_callEmojis = emojis.join(QLatin1Char(' '));
+        } else if (stType == QLatin1String("callStateHangingUp")) {
+            m_callState = QStringLiteral("hangingUp");
+        } else if (stType == QLatin1String("callStateDiscarded")) {
+            m_callState = QStringLiteral("discarded");
+            emit callFinished();
+        } else if (stType == QLatin1String("callStateError")) {
+            m_callState = QStringLiteral("error");
+            m_callError = st.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
+            emit callFinished();
+        }
+        qInfo() << "call" << callId << "state" << m_callState;
+        emit callChanged();
     } else if (type == QLatin1String("updateOption")) {
         const QString name = u.value(QStringLiteral("name")).toString();
         m_options.insert(name, u.value(QStringLiteral("value")).toObject());
@@ -3548,6 +3589,100 @@ void TelegramClient::ensureCredentialsFresh()
         marker.write(apiId.toUtf8());
         marker.close();
     }
+}
+
+QString TelegramClient::callUserName() const
+{
+    if (!m_callUserId)
+        return QString();
+    const QString name = userDisplayName(m_callUserId);
+    return name.isEmpty() ? QStringLiteral("Usuario %1").arg(m_callUserId) : name;
+}
+
+static QJsonObject callProtocol()
+{
+    QJsonObject p;
+    p.insert(QStringLiteral("udp_p2p"), true);
+    p.insert(QStringLiteral("udp_reflector"), true);
+    p.insert(QStringLiteral("min_layer"), 65);
+    p.insert(QStringLiteral("max_layer"), 92);
+    p.insert(QStringLiteral("library_versions"), QJsonArray{QStringLiteral("12.0.0")});
+    return p;
+}
+
+QString TelegramClient::callUserPhotoPath()
+{
+    return m_callUserId ? userPhotoPath(m_callUserId) : QString();
+}
+
+void TelegramClient::startCall(qint64 userId, bool isVideo)
+{
+    QJsonObject req = makeRequest(QStringLiteral("createCall"));
+    req.insert(QStringLiteral("user_id"), userId);
+    req.insert(QStringLiteral("protocol"), callProtocol());
+    req.insert(QStringLiteral("is_video"), isVideo);
+    sendRequest(req, [this, userId, isVideo](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("callId")) {
+            m_callId = resp.value(QStringLiteral("id")).toInt();
+            m_callUserId = userId;
+            m_callIsVideo = isVideo;
+            m_callIsOutgoing = true;
+            m_callState = QStringLiteral("pending");
+            m_callEmojis.clear();
+            m_callError.clear();
+            qInfo() << "call started" << m_callId << userId << "video" << isVideo;
+            emit callChanged();
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            m_callError = resp.value(QStringLiteral("message")).toString();
+            emit operationFailed(QStringLiteral("call"), m_callError);
+            emit callChanged();
+        }
+    });
+}
+
+void TelegramClient::acceptCall()
+{
+    if (!m_callId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("acceptCall"));
+    req.insert(QStringLiteral("call_id"), m_callId);
+    req.insert(QStringLiteral("protocol"), callProtocol());
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            m_callError = resp.value(QStringLiteral("message")).toString();
+            emit callChanged();
+        }
+    });
+}
+
+void TelegramClient::discardCall()
+{
+    if (!m_callId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("discardCall"));
+    req.insert(QStringLiteral("call_id"), m_callId);
+    req.insert(QStringLiteral("is_disconnected"), false);
+    req.insert(QStringLiteral("invite_link"), QString());
+    req.insert(QStringLiteral("duration"), 0);
+    req.insert(QStringLiteral("is_video"), m_callIsVideo);
+    req.insert(QStringLiteral("connection_id"), QStringLiteral("0"));
+    sendRequest(req, nullptr, true);
+    m_callState = QStringLiteral("discarded");
+    emit callChanged();
+    emit callFinished();
+}
+
+void TelegramClient::clearCall()
+{
+    m_callId = 0;
+    m_callState.clear();
+    m_callUserId = 0;
+    m_callUserName.clear();
+    m_callIsVideo = false;
+    m_callIsOutgoing = false;
+    m_callEmojis.clear();
+    m_callError.clear();
+    emit callChanged();
 }
 
 void TelegramClient::testNotification()

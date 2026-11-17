@@ -81,6 +81,23 @@ Page {
             }
 
             NavRow {
+                text: "Llamada de voz"
+                chevron: true
+                onClicked: {
+                    tg.startCall(userId, false)
+                    pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                }
+            }
+            NavRow {
+                text: "Videollamada"
+                chevron: true
+                onClicked: {
+                    tg.startCall(userId, true)
+                    pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                }
+            }
+
+            NavRow {
                 text: "Compartir contacto"
                 chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ForwardPage.qml"), { shareUserId: userId })

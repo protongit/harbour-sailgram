@@ -111,8 +111,8 @@ Page {
             title: tg.currentChatTitle
             description: tg.currentChatStatus
             rightMargin: Theme.horizontalPageMargin
-                         + Theme.iconSizeMedium + Theme.paddingSmall
-                         + (chatPage.isForum ? Theme.iconSizeMedium + Theme.paddingSmall : 0)
+                         + (1 + (tg.currentChatType === "private" ? 1 : 0)
+                            + (chatPage.isForum ? 1 : 0)) * (Theme.iconSizeMedium + Theme.paddingSmall)
             Avatar {
                 parent: header.extraContent
                 anchors.verticalCenter: parent.verticalCenter
@@ -170,32 +170,40 @@ Page {
         }
     }
 
-    IconButton {
+    Row {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: Theme.paddingMedium
         anchors.rightMargin: Theme.horizontalPageMargin
-        icon.source: chatPage.searchMode ? "image://theme/icon-m-close" : "image://theme/icon-m-search"
-        onClicked: {
-            chatPage.searchMode = !chatPage.searchMode
-            if (chatPage.searchMode)
-                chatSearchField.forceActiveFocus()
-            else
-                tg.searchInChat("")
-        }
+        spacing: Theme.paddingSmall
         z: 5
-    }
 
-    // forum topics button
-    IconButton {
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: Theme.paddingMedium
-        anchors.rightMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingSmall
-        visible: tg.chatInfo(chatPage.chatId).isForum === true
-        icon.source: "image://theme/icon-m-chat"
-        onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
-        z: 5
+        IconButton {
+            icon.source: chatPage.searchMode ? "image://theme/icon-m-close" : "image://theme/icon-m-search"
+            onClicked: {
+                chatPage.searchMode = !chatPage.searchMode
+                if (chatPage.searchMode)
+                    chatSearchField.forceActiveFocus()
+                else
+                    tg.searchInChat("")
+            }
+        }
+        IconButton {
+            visible: tg.currentChatType === "private"
+            icon.source: "image://theme/icon-m-phone"
+            onClicked: {
+                var info = tg.chatInfo(chatPage.chatId)
+                if (info.userId) {
+                    tg.startCall(info.userId, false)
+                    pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                }
+            }
+        }
+        IconButton {
+            visible: chatPage.isForum
+            icon.source: "image://theme/icon-m-chat"
+            onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
+        }
     }
 
     // ---- topic banner (forums) ----

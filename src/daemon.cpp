@@ -64,6 +64,13 @@ public:
         });
         connect(client, &TelegramClient::notificationRequested,
                 this, &TdDBusAdapter::publishNotification);
+        connect(client, &TelegramClient::incomingCall, this,
+                [this, client](int callId, qint64 userId, bool isVideo) {
+            Q_UNUSED(callId);
+            publishNotification(0, "Llamada entrante",
+                                (isVideo ? QStringLiteral("Videollamada de ") : QStringLiteral("Llamada de "))
+                                + client->userDisplayName(userId));
+        });
     }
 
     std::function<void(int)> switchHandler;

@@ -75,8 +75,8 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Funcionalidad | Estado | Notas |
 |---|---|---|
 | Chats secretos (E2E) | 🔶 | use_secret_chats=true; recepción/uso ✅; iniciar ⬜ (TDLib no permite iniciar chats secretos, solo abrirlos desde otro dispositivo) |
-| Llamadas de voz/vídeo | ⬜ | requiere tgcalls; mensajes de llamada mostrados ✅ |
-| Videollamadas grupales | ⬜ | |
+| Llamadas de voz/vídeo | 🔶 | Señalización + UI + estados + emojis ✅; audio/vídeo pendiente de tgcalls/WebRTC (ver docs/CALLS.md) |
+| Videollamadas grupales | ⬜ | Requieren tgcalls/WebRTC, igual que las llamadas 1:1 (docs/CALLS.md) |
 
 ## Grupos y canales
 | Funcionalidad | Estado | Notas |
@@ -160,7 +160,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 
 | Funcionalidad | Motivo |
 |---|---|
-| Llamadas de voz/vídeo y videollamadas grupales | Requieren **tgcalls** (WebRTC). Sailfish OS no incluye WebRTC y su compilación para aarch64-meego (depot_tools + gn + ninja, varios GB) no es viable en este entorno. TDLib gestiona la señalización pero no el medio. Los mensajes de llamada se muestran correctamente. |
+| Audio/vídeo de llamadas y videollamadas grupales | Requieren **tgcalls/libwebrtc**, que solo compila con clang+gn y no tiene binarios para aarch64 Sailfish. La señalización, estados, emojis y UI **sí están implementados**. Análisis completo en `docs/CALLS.md`. |
 | Iniciar chats secretos | Limitación de **TDLib**: `createSecretChat` solo abre chats secretos existentes; la iniciación requiere el protocolo de clientes oficiales. Sailgram los recibe y usa (use_secret_chats=true). |
 | Compras Premium/Stars/regalos | Requieren proveedores de pago (Google Play/App Store/Fragment) no disponibles en Sailfish. Se muestra el contenido relacionado. |
 | Cuentas de prueba 99966 (test DC) | **Telegram las desactivó en enero de 2026** (tdlib/td#3083). El self-test usa modo conexión, cuenta real o bot token. |

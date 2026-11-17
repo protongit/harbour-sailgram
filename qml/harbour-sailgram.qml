@@ -107,6 +107,9 @@ ApplicationWindow {
         onChatJoined: {
             pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
         }
+        onIncomingCall: {
+            pageStack.push(Qt.resolvedUrl("pages/CallPage.qml"))
+        }
         onChatOpenedFromLink: {
             pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
             if (messageId !== 0) {

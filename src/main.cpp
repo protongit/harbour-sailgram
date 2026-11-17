@@ -230,6 +230,49 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--calltest") == 0) {
+            // Exercises the call signaling path (createCall). Calling yourself
+            // is not allowed, so a clean TDLib error proves the request path.
+            QCoreApplication cApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(90000);
+            bool pass = false;
+            bool sent = false;
+            auto tryStart = [&]() {
+                if (!sent && client.authState() == "ready" && client.myId()) {
+                    sent = true;
+                    qInfo() << "[calltest] sending createCall (self)";
+                    client.startCall(client.myId(), false);
+                }
+            };
+            QObject::connect(&client, &TelegramClient::authStateChanged, tryStart);
+            QObject::connect(&client, &TelegramClient::meChanged, tryStart);
+            QObject::connect(&client, &TelegramClient::operationFailed,
+                             [&](const QString &op, const QString &err) {
+                if (op == "call") {
+                    pass = true;
+                    qInfo() << "[calltest] PASS: signaling reached TDLib, error:" << err;
+                    loop.quit();
+                }
+            });
+            QObject::connect(&client, &TelegramClient::callChanged, [&]() {
+                if (client.callError() != "" && !pass) {
+                    pass = true;
+                    qInfo() << "[calltest] PASS: call error state:" << client.callError();
+                    loop.quit();
+                }
+            });
+            client.start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[calltest] FAIL";
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));
