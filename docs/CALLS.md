@@ -68,3 +68,26 @@ integración se limita a pasar los `servers`/`encryption_key` de
 - **Premium/Stars**: las compras requieren un proveedor de pagos (Google
   Play/App Store/Fragment) inexistente en Sailfish. El contenido (facturas,
   regalos, sorteos) se muestra correctamente.
+## Intento concreto de integración (evidencia, 2026-11-17)
+
+Se clonó la versión actual de tgcalls (`github.com/TelegramMessenger/tgcalls`)
+para evaluar su compilación:
+
+- El proyecto ya **no usa CMake**: su `Dockerfile` construye con **Bazel 8.4.2**
+  la diana `//submodules/TgVoipWebrtc/tgcalls/tools/cli:tgcalls_cli`, es decir,
+  compila la bifurcación **TgVoipWebrtc** de WebRTC desde el submódulo.
+- El `Dockerfile` descarga Bazel para la arquitectura del **host** (`uname -m`)
+  y compila de forma nativa; no ofrece configuración de cross-compilación.
+- Este equipo es `x86_64`: no puede ejecutar el build aarch64 de forma nativa.
+- Tampoco hay emulación arm64 disponible: `docker run --platform linux/arm64
+  ubuntu:24.04 uname -m` devuelve
+  `{"msg":"exec container process ...: Exec format error"}` (falta binfmt/qemu
+  y el SDK no lo proporciona).
+- El toolchain GCC `aarch64-meego-linux-gnu` del SDK no es un target soportado
+  por la configuración Bazel/WebRTC de tgcalls.
+
+Conclusión: el medio de las llamadas queda bloqueado por la ausencia de un
+build de WebRTC para Sailfish aarch64. La integración futura consistiría en
+compilar tgcalls en un host aarch64 (o con un toolchain Bazel para Sailfish),
+enlazarlo con `libtdjson` y conectar el audio a PulseAudio; la UI y la
+señalización ya están listas (ver arriba).

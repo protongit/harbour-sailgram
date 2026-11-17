@@ -160,6 +160,9 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Autoeliminación de mensajes | ✅ | Temporizador por chat (24h/7d/1mes) |
 ## Limitaciones conocidas (justificadas)
 
+Detalle técnico con evidencia: [`LIMITATIONS.md`](LIMITATIONS.md) y
+[`CALLS.md`](CALLS.md).
+
 | Funcionalidad | Motivo |
 |---|---|
 | Audio/vídeo de llamadas y videollamadas grupales | Requieren **tgcalls/libwebrtc**, que solo compila con clang+gn y no tiene binarios para aarch64 Sailfish. La señalización, estados, emojis y UI **sí están implementados**. Análisis completo en `docs/CALLS.md`. |
