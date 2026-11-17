@@ -4655,6 +4655,8 @@ QVariantMap TelegramClient::chatInfo(qint64 chatId) const
         map.insert(QStringLiteral("username"), sg.value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
         map.insert(QStringLiteral("memberCount"), sg.value(QStringLiteral("member_count")).toInt());
         map.insert(QStringLiteral("slowModeDelay"), sg.value(QStringLiteral("slow_mode_delay")).toInt());
+        const QJsonObject videoChat = m_chats.value(chatId).value(QStringLiteral("video_chat")).toObject();
+        map.insert(QStringLiteral("videoChatActive"), videoChat.value(QStringLiteral("has_participants")).toBool());
         map.insert(QStringLiteral("linkedChatId"), m_fullInfoCache.value(gid).value(QStringLiteral("linked_chat_id")).toVariant().toLongLong());
         map.insert(QStringLiteral("description"), m_fullInfoCache.value(gid).value(QStringLiteral("description")).toString());
         map.insert(QStringLiteral("inviteLink"), m_fullInfoCache.value(gid).value(QStringLiteral("invite_link")).toObject().value(QStringLiteral("invite_link")).toString());
@@ -4674,6 +4676,7 @@ QVariantMap TelegramClient::userInfo(qint64 userId) const
     map.insert(QStringLiteral("statusText"), userStatusText(userId));
     map.insert(QStringLiteral("bio"), m_fullInfoCache.value(userId).value(QStringLiteral("bio")).toObject().value(QStringLiteral("text")).toString());
     map.insert(QStringLiteral("username"), m_users.value(userId).value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
+    map.insert(QStringLiteral("isPremium"), m_users.value(userId).value(QStringLiteral("is_premium")).toBool());
     return map;
 }
 

@@ -45,11 +45,20 @@ Page {
                 online: info.status && info.status["@type"] === "userStatusOnline"
             }
 
-            Label {
+            Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: info.fullName || ""
-                font.pixelSize: Theme.fontSizeLarge
-                color: Theme.primaryColor
+                spacing: Theme.paddingSmall
+                Label {
+                    text: info.fullName || ""
+                    font.pixelSize: Theme.fontSizeLarge
+                    color: Theme.primaryColor
+                }
+                Label {
+                    visible: info.isPremium === true
+                    text: "⭐"
+                    font.pixelSize: Theme.fontSizeMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                }
             }
             Label {
                 anchors.horizontalCenter: parent.horizontalCenter

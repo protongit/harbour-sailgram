@@ -167,6 +167,20 @@ Page {
                 }
             }
 
+            SectionHeader {
+                visible: info.videoChatActive === true
+                text: "Llamada grupal"
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: info.videoChatActive === true
+                text: "Hay una videollamada grupal activa. Unirse requiere tgcalls/WebRTC, no incluido en esta compilación (ver docs/CALLS.md)."
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
+
             SectionHeader { text: "Acciones" }
             NavRow {
                 text: "Temas del foro"
