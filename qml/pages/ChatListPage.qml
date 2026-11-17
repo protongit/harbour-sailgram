@@ -290,6 +290,10 @@ Page {
                     text: "Marcar como no leído"
                     onClicked: tg.toggleMarkedAsUnread(model.chatId)
                 }
+                MenuItem {
+                    text: "Archivar chat"
+                    onClicked: tg.archiveChat(model.chatId, true)
+                }
             }
         }
 

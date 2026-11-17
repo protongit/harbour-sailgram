@@ -165,6 +165,8 @@ public:
     Q_INVOKABLE void setChatPhoto(qint64 chatId, const QString &path);
     Q_INVOKABLE void setChatUsername(qint64 chatId, const QString &username);
     Q_INVOKABLE void loadArchive();
+    Q_INVOKABLE void archiveChat(qint64 chatId, bool archive);
+    Q_INVOKABLE void shareUserContact(qint64 userId, qint64 toChatId);
 
     // ---- messages ----
     Q_INVOKABLE void sendText(const QString &text);

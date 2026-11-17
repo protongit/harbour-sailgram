@@ -8,8 +8,9 @@ Page {
     property real fromChatId: 0
     property var messageIds: []
     property var shareContent: null
+    property real shareUserId: 0
 
-    readonly property bool sharing: shareContent !== null && shareContent.resources !== undefined && shareContent.resources.length > 0
+    readonly property bool sharing: (shareContent !== null && shareContent.resources !== undefined && shareContent.resources.length > 0) || shareUserId !== 0
 
     Connections {
         target: tg
@@ -29,7 +30,9 @@ Page {
             width: parent.width
             contentHeight: Theme.itemSizeMedium
             onClicked: {
-                if (sharing) {
+                if (shareUserId !== 0) {
+                    tg.shareUserContact(shareUserId, model.chatId)
+                } else if (sharing) {
                     tg.sendSharedTo(model.chatId, shareContent.resources)
                 } else {
                     tg.forwardMessages(fromChatId, messageIds, model.chatId)

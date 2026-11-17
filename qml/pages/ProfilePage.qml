@@ -82,9 +82,7 @@ Page {
 
             MenuItem {
                 text: "Compartir contacto"
-                onClicked: {
-                    tg.createPrivateChat(userId)
-                }
+                onClicked: pageStack.push(Qt.resolvedUrl("ForwardPage.qml"), { shareUserId: userId })
             }
 
             Button {

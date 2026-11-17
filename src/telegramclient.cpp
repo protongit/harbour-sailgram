@@ -1190,6 +1190,47 @@ void TelegramClient::loadArchive()
     });
 }
 
+static QJsonObject sendOptions();
+
+void TelegramClient::archiveChat(qint64 chatId, bool archive)
+{
+    QJsonObject req = makeRequest(QStringLiteral("addChatToList"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("chat_list"), QJsonObject{
+        {QStringLiteral("@type"), archive ? QStringLiteral("chatListArchive") : QStringLiteral("chatListMain")}});
+    sendRequest(req, [this, chatId, archive](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok")) {
+            if (!archive)
+                m_chatList.chatAdded(chatId);
+            emit operationOk(archive ? QStringLiteral("archived") : QStringLiteral("unarchived"));
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("archive"), resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
+void TelegramClient::shareUserContact(qint64 userId, qint64 toChatId)
+{
+    const QJsonObject user = m_users.value(userId);
+    QJsonObject content;
+    content.insert(QStringLiteral("@type"), QStringLiteral("inputMessageContact"));
+    content.insert(QStringLiteral("contact"), QJsonObject{
+        {QStringLiteral("phone_number"), user.value(QStringLiteral("phone_number")).toString()},
+        {QStringLiteral("first_name"), user.value(QStringLiteral("first_name")).toString()},
+        {QStringLiteral("last_name"), user.value(QStringLiteral("last_name")).toString()},
+        {QStringLiteral("user_id"), userId}});
+    QJsonObject req = makeRequest(QStringLiteral("sendMessage"));
+    req.insert(QStringLiteral("chat_id"), toChatId);
+    req.insert(QStringLiteral("options"), sendOptions());
+    req.insert(QStringLiteral("input_message_content"), content);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("message"))
+            emit operationOk(QStringLiteral("shared"));
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("shareContact"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
 void TelegramClient::resortChatList()
 {
     if (m_folderFilter != 0)

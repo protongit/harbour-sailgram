@@ -17,6 +17,12 @@ Page {
             width: parent.width
             contentHeight: Theme.itemSizeMedium
             onClicked: pageStack.push(Qt.resolvedUrl("ChatPage.qml"), { chatId: model.chatId })
+            menu: ContextMenu {
+                MenuItem {
+                    text: "Desarchivar chat"
+                    onClicked: tg.archiveChat(model.chatId, false)
+                }
+            }
 
             Row {
                 x: Theme.horizontalPageMargin
