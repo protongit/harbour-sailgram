@@ -4,9 +4,10 @@ import Sailfish.Silica 1.0
 import QtMultimedia 5.6
 
 Item {
-    id: delegate
+    id: messageRoot
 
     property var hostPage
+    property var stack
     property real maxBubbleWidth: width * 0.82
 
     width: ListView.view ? ListView.view.width : Screen.width
@@ -34,14 +35,14 @@ Item {
     function handleLink(link) {
         if (link.indexOf("user:") === 0) {
             var uid = parseInt(link.substring(5))
-            hostPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: uid })
+            stack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: uid })
         } else if (link.indexOf("mention:") === 0) {
             tg.searchPublicChat(link.substring(8))
-            hostPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+            stack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
         } else if (link.indexOf("command:") === 0) {
             tg.sendText(link.substring(8))
         } else if (link.indexOf("hashtag:") === 0) {
-            hostPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+            stack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
         } else {
             Qt.openUrlExternally(link)
         }
@@ -50,7 +51,7 @@ Item {
     MouseArea {
         anchors.fill: parent
         enabled: !isService
-        onPressAndHold: delegate.openActions()
+        onPressAndHold: messageRoot.openActions()
         onClicked: {
             // taps on media are handled by their own MouseAreas
         }
@@ -63,7 +64,7 @@ Item {
 
         // ---- date separator ----
         Label {
-            visible: delegate.showDateSeparator
+            visible: messageRoot.showDateSeparator
             anchors.horizontalCenter: parent.horizontalCenter
             text: new Date(model.date * 1000).toLocaleDateString(Qt.locale(), "d MMMM yyyy")
             color: Theme.secondaryColor
@@ -107,10 +108,10 @@ Item {
             spacing: Theme.paddingSmall
 
             Item {
-                width: delegate.showSenderAvatar ? Theme.itemSizeSmall * 0.75 + Theme.paddingSmall : 0
+                width: messageRoot.showSenderAvatar ? Theme.itemSizeSmall * 0.75 + Theme.paddingSmall : 0
                 height: 1
                 Avatar {
-                    visible: delegate.showSenderAvatar
+                    visible: messageRoot.showSenderAvatar
                     anchors.top: parent.top
                     anchors.right: parent.right
                     size: Theme.itemSizeSmall * 0.75
@@ -122,7 +123,7 @@ Item {
 
             Rectangle {
                 id: bubble
-                width: Math.min(bubbleContent.width + 2 * Theme.paddingMedium, delegate.maxBubbleWidth)
+                width: Math.min(bubbleContent.width + 2 * Theme.paddingMedium, messageRoot.maxBubbleWidth)
                 height: bubbleContent.height + 2 * Theme.paddingSmall
                 radius: Theme.paddingMedium
                 color: isOut ? Theme.rgba(Theme.highlightColor, 0.22)
@@ -135,13 +136,13 @@ Item {
                     id: bubbleContent
                     x: Theme.paddingMedium
                     y: Theme.paddingSmall
-                    width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                    width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
                     spacing: Theme.paddingSmall / 2
 
                     // forwarded from
                     Label {
                         visible: model.isForwarded
-                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
                         text: "Reenviado de " + model.forwardFromName
                         color: Theme.highlightColor
                         font.pixelSize: Theme.fontSizeExtraSmall
@@ -151,7 +152,7 @@ Item {
                     // sender (incoming group messages)
                     Label {
                         visible: !isOut && (tg.currentChatType === "group" || tg.currentChatType === "supergroup")
-                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
                         text: model.senderName + (model.authorSignature !== "" ? " (" + model.authorSignature + ")" : "")
                         color: Theme.highlightColor
                         font.pixelSize: Theme.fontSizeExtraSmall
@@ -162,12 +163,17 @@ Item {
                     // reply preview
                     Rectangle {
                         visible: model.replyToMessageId !== 0 && model.replyToMessageId !== undefined
-                        width: Math.min(delegate.maxBubbleWidth - 2 * Theme.paddingMedium,
+                        width: Math.min(messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium,
                                         Math.max(Theme.itemSizeLarge,
                                                  Math.max(replySender.implicitWidth, replyTextLabel.implicitWidth) + Theme.paddingLarge))
                         height: replyContent.height + Theme.paddingSmall
                         color: Theme.rgba(Theme.highlightColor, 0.15)
                         radius: Theme.paddingSmall / 2
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: hostPage.jumpToMessage(model.replyToMessageId)
+                        }
 
                         Row {
                             id: replyContent
@@ -182,7 +188,7 @@ Item {
                             }
                             Column {
                                 id: replyColumn
-                                width: Math.min(delegate.maxBubbleWidth - 4 * Theme.paddingMedium,
+                                width: Math.min(messageRoot.maxBubbleWidth - 4 * Theme.paddingMedium,
                                                 Math.max(replySender.implicitWidth, replyTextLabel.implicitWidth))
                                 Label {
                                     id: replySender
@@ -233,10 +239,10 @@ Item {
                     // inline bot keyboard
                     Column {
                         visible: model.inlineKeyboard.length > 0
-                        width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
+                        width: messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: delegate.model.inlineKeyboard
+                            model: messageRoot.model.inlineKeyboard
                             delegate: Row {
                                 id: inlineRow
                                 property var rowData: modelData
@@ -253,11 +259,11 @@ Item {
                                             if (t === "inlineKeyboardButtonTypeUrl" || t === "inlineKeyboardButtonTypeLoginUrl" || t === "inlineKeyboardButtonTypeWebApp") {
                                                 Qt.openUrlExternally(modelData.url)
                                             } else if (t === "inlineKeyboardButtonTypeCallback" || t === "inlineKeyboardButtonTypeCallbackWithPassword") {
-                                                tg.pressInlineButton(delegate.model.messageId, modelData.data)
+                                                tg.pressInlineButton(messageRoot.model.messageId, modelData.data)
                                             } else if (t === "inlineKeyboardButtonTypeCopyText") {
                                                 tg.copyToClipboard(modelData.copyText)
                                             } else if (t === "inlineKeyboardButtonTypeUser") {
-                                                hostPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: modelData.userId })
+                                                stack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: modelData.userId })
                                             }
                                         }
                                     }
@@ -269,11 +275,11 @@ Item {
                     // reactions
                     Flow {
                         visible: model.reactions.length > 0
-                        width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
+                        width: messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium
                         height: childrenRect.height
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: delegate.model.reactions
+                            model: messageRoot.model.reactions
                             delegate: Rectangle {
                                 width: reactionLabel.implicitWidth + Theme.paddingMedium
                                 height: reactionLabel.implicitHeight + Theme.paddingSmall / 2
@@ -288,7 +294,7 @@ Item {
                                 }
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: tg.addReaction(delegate.model.messageId, modelData.emoji)
+                                    onClicked: tg.addReaction(messageRoot.model.messageId, modelData.emoji)
                                 }
                             }
                         }
@@ -297,20 +303,20 @@ Item {
                     // caption for media
                     Label {
                         visible: model.mediaCaption !== "" && ctype !== "text"
-                        width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
                         text: model.mediaCaption
                         textFormat: Text.StyledText
                         wrapMode: Text.Wrap
                         color: Theme.primaryColor
                         font.pixelSize: Theme.fontSizeSmall
                         linkColor: Theme.highlightColor
-                        onLinkActivated: delegate.handleLink(link)
+                        onLinkActivated: messageRoot.handleLink(link)
                     }
 
                     // web page preview
                     Rectangle {
                         visible: model.webPageTitle !== ""
-                        width: Math.min(delegate.maxBubbleWidth - 2 * Theme.paddingMedium, 300)
+                        width: Math.min(messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium, 300)
                         height: webCol.height + 2 * Theme.paddingSmall
                         color: Theme.rgba(Theme.highlightColor, 0.10)
                         radius: Theme.paddingSmall / 2
@@ -402,21 +408,21 @@ Item {
     Component {
         id: textComponent
         Label {
-            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             text: model.formattedText
             textFormat: Text.StyledText
             wrapMode: Text.Wrap
             color: Theme.primaryColor
             font.pixelSize: Theme.fontSizeMedium
             linkColor: Theme.highlightColor
-            onLinkActivated: delegate.handleLink(link)
+            onLinkActivated: messageRoot.handleLink(link)
         }
     }
 
     Component {
         id: photoComponent
         Item {
-            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             height: model.mediaWidth > 0 && model.mediaHeight > 0
                     ? width * model.mediaHeight / model.mediaWidth
                     : width * 0.75
@@ -463,7 +469,7 @@ Item {
                     var thumb = model.thumbPath
                     if (full === "" && thumb === "" && model.fileId)
                         tg.downloadFile(model.fileId)
-                    hostPage.pageStack.push(Qt.resolvedUrl("../pages/MediaViewerPage.qml"), {
+                    stack.push(Qt.resolvedUrl("../pages/MediaViewerPage.qml"), {
                         photoPath: full,
                         fallbackPath: thumb,
                         fileId: model.fileId,
@@ -477,7 +483,7 @@ Item {
     Component {
         id: videoComponent
         Item {
-            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(model.mediaWidth > 0 ? model.mediaWidth : 300, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             height: model.mediaWidth > 0 && model.mediaHeight > 0
                     ? width * model.mediaHeight / model.mediaWidth
                     : width * 0.6
@@ -497,7 +503,7 @@ Item {
                 icon.source: model.localIsComplete ? "image://theme/icon-m-play" : "image://theme/icon-m-cloud-download"
                 onClicked: {
                     if (model.localIsComplete && model.videoPath !== "") {
-                        hostPage.pageStack.push(Qt.resolvedUrl("../pages/VideoPlayerPage.qml"), {
+                        stack.push(Qt.resolvedUrl("../pages/VideoPlayerPage.qml"), {
                             videoPath: model.videoPath
                         })
                     } else {
@@ -524,7 +530,7 @@ Item {
     Component {
         id: stickerComponent
         Item {
-            width: Math.min(192, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(192, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             height: width
 
             // Video stickers (WebM) play inline.
@@ -575,7 +581,7 @@ Item {
     Component {
         id: invoiceComponent
         Column {
-            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             spacing: Theme.paddingSmall / 2
             Label {
                 width: parent.width
@@ -614,7 +620,7 @@ Item {
         id: documentComponent
         Row {
             spacing: Theme.paddingMedium
-            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
 
             IconButton {
                 anchors.verticalCenter: parent.verticalCenter
@@ -630,7 +636,7 @@ Item {
             }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, delegate.maxBubbleWidth - Theme.itemSizeMedium - 3 * Theme.paddingMedium)
+                width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - Theme.itemSizeMedium - 3 * Theme.paddingMedium)
                 Label {
                     width: parent.width
                     text: model.fileName
@@ -725,7 +731,7 @@ Item {
 
                 Item {
                     id: waveformItem
-                    width: Math.min(delegate.maxBubbleWidth - 4 * Theme.paddingMedium - Theme.iconSizeMedium, 320)
+                    width: Math.min(messageRoot.maxBubbleWidth - 4 * Theme.paddingMedium - Theme.iconSizeMedium, 320)
                     height: Theme.paddingLarge
                     property var samples: tg.waveformValues(model.waveform)
                     property real progress: voicePlayer.duration > 0
@@ -754,7 +760,12 @@ Item {
 
     Component {
         id: locationComponent
+        Item {
+            width: locationRow.width
+            height: locationRow.height
+
         Row {
+            id: locationRow
             spacing: Theme.paddingMedium
             Image {
                 anchors.verticalCenter: parent.verticalCenter
@@ -775,10 +786,12 @@ Item {
                     font.pixelSize: Theme.fontSizeExtraSmall
                 }
             }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.latitude + "&mlon=" + model.longitude + "#map=15/" + model.latitude + "/" + model.longitude)
-            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: Qt.openUrlExternally("https://www.openstreetmap.org/?mlat=" + model.latitude + "&mlon=" + model.longitude + "#map=15/" + model.latitude + "/" + model.longitude)
+        }
         }
     }
 
@@ -786,7 +799,7 @@ Item {
         id: pollComponent
         Column {
             id: pollCol
-            width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
+            width: messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium
             spacing: Theme.paddingSmall
 
             Label {
@@ -799,7 +812,7 @@ Item {
             }
 
             Repeater {
-                model: delegate.model.pollOptions
+                model: messageRoot.model.pollOptions
                 delegate: Column {
                     width: pollCol.width
                     spacing: 2
@@ -815,7 +828,7 @@ Item {
                         }
                         Label {
                             id: pctLabel
-                            text: delegate.model.pollTotalVoters > 0 ? Math.round(100 * modelData.voterCount / delegate.model.pollTotalVoters) + "%" : ""
+                            text: messageRoot.model.pollTotalVoters > 0 ? Math.round(100 * modelData.voterCount / messageRoot.model.pollTotalVoters) + "%" : ""
                             color: Theme.secondaryColor
                             font.pixelSize: Theme.fontSizeExtraSmall
                         }
@@ -824,13 +837,13 @@ Item {
                         width: parent.width
                         height: Theme.paddingSmall
                         minimumValue: 0
-                        maximumValue: Math.max(1, delegate.model.pollTotalVoters)
+                        maximumValue: Math.max(1, messageRoot.model.pollTotalVoters)
                         value: modelData.voterCount
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: !delegate.model.pollIsClosed
-                        onClicked: tg.votePoll(delegate.model.messageId, [index])
+                        enabled: !messageRoot.model.pollIsClosed
+                        onClicked: tg.votePoll(messageRoot.model.messageId, [index])
                     }
                 }
             }
@@ -896,7 +909,7 @@ Item {
     Component {
         id: unsupportedComponent
         Label {
-            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: Math.min(implicitWidth, messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium)
             text: "Mensaje no compatible con esta versión"
             wrapMode: Text.Wrap
             color: Theme.secondaryColor

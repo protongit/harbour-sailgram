@@ -61,7 +61,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Vídeos (enviar/recibir/reproducir) | ✅ | VideoPlayerPage |
 | GIFs/animaciones | ✅ | como vídeo |
 | Audio/música | ✅ | reproducción QtMultimedia |
-| Notas de voz (grabar/enviar/reproducir) | ✅ | Grabación QAudioRecorder + forma de onda real y progreso |
+| Notas de voz (grabar/enviar/reproducir) | ✅ | Grabación OGG/Opus (contenedor "ogg"), envío verificado + forma de onda |
 | Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
 | Stickers | ✅ | Estáticos WebP, vídeo WebM y animados TGS (Lottie vía rlottie) |
@@ -136,7 +136,8 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 ## Sistema
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Notificaciones del sistema | ✅ | Daemon (freedesktop Notify + x-nemo hints, acción al pulsar) y Nemo Notifications en la UI; botón de prueba |
+| Notificaciones del sistema | ✅ | Daemon (freedesktop Notify + x-nemo hints, avatar del remitente, acción al pulsar) y Nemo Notifications; botón de prueba |
+| Arranque rápido (caché) | ✅ | Snapshot del daemon: 112 chats + 90 usuarios en una llamada (260 ms medidos) |
 | Notificaciones en segundo plano | ✅ | sailgramd (systemd user + D-Bus), TDLib siempre activo |
 | Cover con no leídos | ✅ | |
 | Compartir desde otras apps | ✅ | Plugin sharing v2 + D-Bus + selector de chat |
@@ -152,6 +153,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Historias (stories) | ✅ | Tray, visor, publicar (foto), borrar |
 | Premium/regalos/boosts | 🔶 | Mensajes de regalo/sorteo mostrados ✅; compras/boosts requieren pagos Stars (no disponible en Sailfish) |
 | Mensajes guardados | ✅ | |
+| Saltar al mensaje citado | ✅ | Pulsar la respuesta lleva al mensaje de origen |
 | Foros (temas de supergrupos) | ✅ | Lista de temas, crear/renombrar/borrar/fijar, chat por tema |
 | Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje |
 | Copiar enlace de mensaje | ✅ | getMessageLink |

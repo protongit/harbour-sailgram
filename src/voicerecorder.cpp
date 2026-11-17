@@ -12,19 +12,27 @@ VoiceRecorder::VoiceRecorder(QObject *parent)
     });
     connect(m_recorder, &QAudioRecorder::durationChanged, this, &VoiceRecorder::durationChanged);
 
-    // OGG/Opus is what Telegram uses for voice notes; fall back to defaults
-    // if the platform's GStreamer lacks the muxer/encoder.
+    // OGG/Opus is what Telegram expects for voice notes.
     const QStringList containers = m_recorder->supportedContainers();
-    if (containers.contains(QStringLiteral("audio/ogg")))
-        m_recorder->setContainerFormat(QStringLiteral("audio/ogg"));
     const QStringList codecs = m_recorder->supportedAudioCodecs();
+    qInfo() << "VoiceRecorder containers:" << containers;
+    qInfo() << "VoiceRecorder codecs:" << codecs;
+    qInfo() << "VoiceRecorder inputs:" << m_recorder->audioInputs();
+    // Set the codec first: setEncodingSettings() resets the container format,
+    // so the container must be applied afterwards.
     if (codecs.contains(QStringLiteral("audio/opus"))) {
         QAudioEncoderSettings settings;
         settings.setCodec(QStringLiteral("audio/opus"));
-        m_recorder->setAudioSettings(settings);
+        settings.setQuality(QMultimedia::HighQuality);
+        m_recorder->setEncodingSettings(settings);
     }
+    // Qt reports short container names ("ogg", "matroska", ...).
+    if (containers.contains(QStringLiteral("ogg")))
+        m_recorder->setContainerFormat(QStringLiteral("ogg"));
     if (!m_recorder->audioInputs().isEmpty())
         m_recorder->setAudioInput(m_recorder->audioInputs().first());
+    qInfo() << "VoiceRecorder using container" << m_recorder->containerFormat()
+            << "codec" << m_recorder->audioSettings().codec();
 }
 
 QUrl VoiceRecorder::outputLocation() const
@@ -58,6 +66,31 @@ void VoiceRecorder::record()
 {
     if (m_recorder->state() != QMediaRecorder::RecordingState)
         m_recorder->record();
+}
+
+QStringList VoiceRecorder::supportedContainers() const
+{
+    return m_recorder->supportedContainers();
+}
+
+QStringList VoiceRecorder::supportedAudioCodecs() const
+{
+    return m_recorder->supportedAudioCodecs();
+}
+
+QString VoiceRecorder::containerFormat() const
+{
+    return m_recorder->containerFormat();
+}
+
+QString VoiceRecorder::audioCodec() const
+{
+    return m_recorder->audioSettings().codec();
+}
+
+QStringList VoiceRecorder::audioInputs() const
+{
+    return m_recorder->audioInputs();
 }
 
 void VoiceRecorder::stop()

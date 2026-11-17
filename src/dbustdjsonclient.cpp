@@ -143,6 +143,18 @@ void DBusTdJsonClient::switchAccount(int index)
         m_iface->asyncCall(QStringLiteral("SwitchAccount"), index);
 }
 
+QJsonObject DBusTdJsonClient::snapshot()
+{
+    if (!m_iface)
+        return QJsonObject();
+    QDBusReply<QString> reply = m_iface->call(QStringLiteral("GetSnapshot"));
+    if (!reply.isValid()) {
+        qWarning() << "GetSnapshot failed:" << reply.error().message();
+        return QJsonObject();
+    }
+    return QJsonDocument::fromJson(reply.value().toUtf8()).object();
+}
+
 void DBusTdJsonClient::testNotification()
 {
     if (m_iface)

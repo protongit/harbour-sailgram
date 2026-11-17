@@ -321,6 +321,7 @@ void TelegramClient::start()
     if (m_started)
         return;
     m_started = true;
+    m_startedAtMs = QDateTime::currentMSecsSinceEpoch();
 
     // Transport selection: the sailgramd daemon owns TDLib when available
     // (notifications keep working with the UI closed). SAILGRAM_LOCAL=1 or
@@ -506,9 +507,15 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
                     });
                 }
             });
+            if (m_proxyMode) {
+                requestSnapshot();
+            }
             if (!m_daemonMode) {
                 loadMoreChats();
                 loadContacts();
+            } else {
+                // Warm the daemon's cache so UI snapshots are complete.
+                loadMoreChats();
             }
         } else if (type == QLatin1String("authorizationStateClosed")) {
             m_started = false;
@@ -1011,8 +1018,11 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
         const qint64 sgId = g.value(QStringLiteral("id")).toVariant().toLongLong();
         for (auto it = m_chats.constBegin(); it != m_chats.constEnd(); ++it) {
             const QJsonObject t = it.value().value(QStringLiteral("type")).toObject();
-            if (t.value(QStringLiteral("supergroup_id")).toVariant().toLongLong() == sgId)
+            if (t.value(QStringLiteral("supergroup_id")).toVariant().toLongLong() == sgId) {
                 m_chatList.chatChanged(it.key());
+                if (it.key() == m_currentChatId)
+                    emit currentChatChanged();
+            }
         }
     } else if (type == QLatin1String("updateBasicGroupFullInfo")) {
         const qint64 id = u.value(QStringLiteral("basic_group_id")).toVariant().toLongLong();
@@ -1053,6 +1063,11 @@ void TelegramClient::processChat(const QJsonObject &chat)
         return;
     const qint64 chatId = chat.value(QStringLiteral("id")).toVariant().toLongLong();
     m_chats.insert(chatId, chat);
+    // Warm the avatar cache so notifications can show it immediately.
+    const int avatarFileId = chat.value(QStringLiteral("photo")).toObject()
+            .value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+    if (avatarFileId)
+        ensureFileDownloaded(avatarFileId, 1);
     const QJsonObject last = chat.value(QStringLiteral("last_message")).toObject();
     if (!last.isEmpty())
         processMessage(last, false);
@@ -1069,6 +1084,10 @@ void TelegramClient::processUser(const QJsonObject &user)
     const qint64 userId = user.value(QStringLiteral("id")).toVariant().toLongLong();
     m_users.insert(userId, user);
     m_requestedUsers.remove(userId);
+    const int avatarId = user.value(QStringLiteral("profile_photo")).toObject()
+            .value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+    if (avatarId)
+        ensureFileDownloaded(avatarId, 1);
     m_contacts.userChanged(userId);
     m_searchUsers.userChanged(userId);
     if (userId == m_myId) {
@@ -1157,7 +1176,7 @@ void TelegramClient::ensureFileDownloaded(int fileId, int priority)
             processFile(resp);
         else
             m_downloadingFiles.remove(fileId);
-    });
+    }, true);
 }
 
 void TelegramClient::ensureUser(qint64 userId)
@@ -1386,6 +1405,21 @@ void TelegramClient::openChat(qint64 chatId)
     sendRequest(openReq);
 
     ensureChat(chatId);
+    // Supergroup/forum flags may not be cached yet in a freshly attached UI.
+    const QJsonObject chatType = m_chats.value(chatId).value(QStringLiteral("type")).toObject();
+    if (chatType.value(QStringLiteral("@type")).toString() == QLatin1String("chatTypeSupergroup")) {
+        const qint64 gid = chatType.value(QStringLiteral("supergroup_id")).toVariant().toLongLong();
+        if (!m_supergroups.contains(gid)) {
+            QJsonObject sgReq = makeRequest(QStringLiteral("getSupergroup"));
+            sgReq.insert(QStringLiteral("supergroup_id"), gid);
+            sendRequest(sgReq, [this, gid](const QJsonObject &resp) {
+                if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("supergroup")) {
+                    m_supergroups.insert(gid, resp);
+                    emit currentChatChanged();
+                }
+            }, true);
+        }
+    }
     loadHistory(0);
     loadPinnedMessage();
     updateCurrentChatStatus();
@@ -3798,7 +3832,7 @@ void TelegramClient::loadChatMembers(qint64 chatId, const QString &query)
         req.insert(QStringLiteral("query"), query);
         req.insert(QStringLiteral("limit"), 100);
         req.insert(QStringLiteral("filter"), QJsonObject{{QStringLiteral("@type"),
-            query.isEmpty() ? QStringLiteral("chatMembersFilterRecent") : QStringLiteral("chatMembersFilterMembers")}});
+            QStringLiteral("chatMembersFilterMembers")}});
         sendRequest(req, [this](const QJsonObject &resp) {
             if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("chatMembers")) {
                 const QJsonArray members = resp.value(QStringLiteral("members")).toArray();
@@ -4045,6 +4079,103 @@ void TelegramClient::searchStickerSet(const QString &name)
 // ---------------------------------------------------------------------------
 // Presentation helpers
 // ---------------------------------------------------------------------------
+
+
+QJsonObject TelegramClient::snapshotJson() const
+{
+    QJsonObject snap;
+    snap.insert(QStringLiteral("my_id"), QString::number(m_myId));
+    snap.insert(QStringLiteral("me"), m_me);
+    snap.insert(QStringLiteral("my_full_info"), m_myFullInfo);
+    QJsonArray chats;
+    for (auto it = m_chats.constBegin(); it != m_chats.constEnd(); ++it) {
+        QJsonObject c = it.value();
+        // Keep the snapshot compact: full message bodies are not needed for the list.
+        const QJsonObject last = c.value(QStringLiteral("last_message")).toObject();
+        if (!last.isEmpty()) {
+            QJsonObject mini;
+            const char *keys[] = {"id", "date", "is_outgoing", "sender_id", "content", "chat_id"};
+            for (const char *k : keys)
+                if (last.contains(QLatin1String(k)))
+                    mini.insert(QLatin1String(k), last.value(QLatin1String(k)));
+            c.insert(QStringLiteral("last_message"), mini);
+        }
+        chats.append(c);
+    }
+    snap.insert(QStringLiteral("chats"), chats);
+    QJsonArray users;
+    for (auto it = m_users.constBegin(); it != m_users.constEnd(); ++it)
+        users.append(it.value());
+    snap.insert(QStringLiteral("users"), users);
+    QJsonArray contacts;
+    for (qint64 id : m_contactIds)
+        contacts.append(QString::number(id));
+    snap.insert(QStringLiteral("contact_ids"), contacts);
+    return snap;
+}
+
+void TelegramClient::applySnapshot(const QJsonObject &snapshot)
+{
+    if (snapshot.isEmpty())
+        return;
+    const QString myIdStr = snapshot.value(QStringLiteral("my_id")).toString();
+    if (!myIdStr.isEmpty() && myIdStr != QLatin1String("0"))
+        m_myId = myIdStr.toLongLong();
+    if (!snapshot.value(QStringLiteral("me")).toObject().isEmpty())
+        m_me = snapshot.value(QStringLiteral("me")).toObject();
+    if (!snapshot.value(QStringLiteral("my_full_info")).toObject().isEmpty())
+        m_myFullInfo = snapshot.value(QStringLiteral("my_full_info")).toObject();
+    const QJsonArray chats = snapshot.value(QStringLiteral("chats")).toArray();
+    for (const QJsonValue &v : chats) {
+        const QJsonObject chat = v.toObject();
+        const qint64 id = chat.value(QStringLiteral("id")).toVariant().toLongLong();
+        if (id)
+            m_chats.insert(id, chat);
+    }
+    const QJsonArray users = snapshot.value(QStringLiteral("users")).toArray();
+    for (const QJsonValue &v : users) {
+        const QJsonObject user = v.toObject();
+        const qint64 id = user.value(QStringLiteral("id")).toVariant().toLongLong();
+        if (id)
+            m_users.insert(id, user);
+    }
+    const QJsonArray contacts = snapshot.value(QStringLiteral("contact_ids")).toArray();
+    QVector<qint64> contactIds;
+    for (const QJsonValue &v : contacts) {
+        const qint64 id = v.toString().toLongLong();
+        if (id)
+            contactIds.append(id);
+    }
+    if (!contactIds.isEmpty()) {
+        m_contactIds = contactIds;
+        m_contacts.setUsers(contactIds);
+    }
+    resortChatList();
+    m_chatList.notifyFileChanged();
+    emit meChanged();
+    qInfo() << "snapshot applied:" << chats.size() << "chats," << users.size()
+            << "users, ready in" << (QDateTime::currentMSecsSinceEpoch() - m_startedAtMs) << "ms";
+}
+
+void TelegramClient::requestSnapshot()
+{
+    if (!m_proxyMode) {
+        return;
+    }
+    DBusTdJsonClient *dbus = static_cast<DBusTdJsonClient*>(m_td);
+    const QJsonObject snap = dbus->snapshot();
+    if (!snap.isEmpty())
+        applySnapshot(snap);
+}
+
+bool TelegramClient::currentChatIsForum() const
+{
+    const QJsonObject type = m_chats.value(m_currentChatId).value(QStringLiteral("type")).toObject();
+    if (type.value(QStringLiteral("@type")).toString() != QLatin1String("chatTypeSupergroup"))
+        return false;
+    const qint64 gid = type.value(QStringLiteral("supergroup_id")).toVariant().toLongLong();
+    return m_supergroups.value(gid).value(QStringLiteral("is_forum")).toBool();
+}
 
 QString TelegramClient::myName() const
 {
@@ -4544,6 +4675,36 @@ QVariantMap TelegramClient::userInfo(qint64 userId) const
     map.insert(QStringLiteral("bio"), m_fullInfoCache.value(userId).value(QStringLiteral("bio")).toObject().value(QStringLiteral("text")).toString());
     map.insert(QStringLiteral("username"), m_users.value(userId).value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
     return map;
+}
+
+QString TelegramClient::chatAvatarPath(qint64 chatId)
+{
+    const QJsonObject chat = m_chats.value(chatId);
+    int fid = chat.value(QStringLiteral("photo")).toObject()
+            .value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+    if (!fid) {
+        const QJsonObject type = chat.value(QStringLiteral("type")).toObject();
+        if (type.value(QStringLiteral("@type")).toString() == QLatin1String("chatTypePrivate")) {
+            const qint64 uid = type.value(QStringLiteral("user_id")).toVariant().toLongLong();
+            return userAvatarPath(uid);
+        }
+    }
+    if (!fid)
+        return QString();
+    ensureFileDownloaded(fid, 1);
+    return filePath(fid);
+}
+
+QString TelegramClient::userAvatarPath(qint64 userId)
+{
+    const QJsonObject photo = m_users.value(userId).value(QStringLiteral("profile_photo")).toObject();
+    int fid = photo.value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+    if (!fid)
+        fid = photo.value(QStringLiteral("big")).toObject().value(QStringLiteral("id")).toInt();
+    if (!fid)
+        return QString();
+    ensureFileDownloaded(fid, 1);
+    return filePath(fid);
 }
 
 QString TelegramClient::userPhotoPath(qint64 userId)

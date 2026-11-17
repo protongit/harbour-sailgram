@@ -30,6 +30,12 @@ public:
     Q_INVOKABLE void record();
     Q_INVOKABLE void stop();
 
+    Q_INVOKABLE QStringList supportedContainers() const;
+    Q_INVOKABLE QStringList supportedAudioCodecs() const;
+    Q_INVOKABLE QString containerFormat() const;
+    Q_INVOKABLE QString audioCodec() const;
+    QStringList audioInputs() const;
+
 signals:
     void outputLocationChanged();
     void stateChanged();

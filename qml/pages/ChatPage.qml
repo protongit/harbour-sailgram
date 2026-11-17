@@ -20,7 +20,7 @@ Page {
     property int livePendingPeriod: 0
     property bool liveActive: false
     property bool unreadJumpPending: true
-    readonly property bool isForum: tg.chatInfo(chatPage.chatId).isForum === true
+    readonly property bool isForum: tg.currentChatIsForum
     property alias messageList: messageList
 
     onStatusChanged: {
@@ -303,6 +303,7 @@ Page {
 
         delegate: MessageDelegate {
             hostPage: chatPage
+            stack: pageStack
         }
 
         VerticalScrollDecorator {}
@@ -424,6 +425,14 @@ Page {
             }
             VerticalScrollDecorator {}
         }
+    }
+
+    function jumpToMessage(messageId) {
+        if (!messageId)
+            return
+        tg.jumpToMessage(messageId)
+        jumpTimer.pendingId = messageId
+        jumpTimer.restart()
     }
 
     Timer {
@@ -605,7 +614,7 @@ Page {
                     anchors.verticalCenter: parent.verticalCenter
                     icon.source: "image://theme/icon-m-attach"
                     enabled: tg.currentChatCanSend
-                    onClicked: attachMenu.open()
+                    onClicked: chatPage.openAttachMenu()
                 }
 
                 TextArea {
@@ -665,70 +674,46 @@ Page {
         }
     }
 
-    // ---- attachment menu ----
-    Dialog {
-        id: attachMenu
-        allowedOrientations: defaultAllowedOrientations
-        property int pendingAction: 0
-
-        SilicaFlickable {
-            anchors.fill: parent
-            contentHeight: attachColumn.height + Theme.paddingLarge
-
-            Column {
-                id: attachColumn
-                width: parent.width
-                spacing: Theme.paddingSmall
-
-                DialogHeader {
-                    title: "Adjuntar"
-                    acceptText: ""
-                }
-
-                NavRow { text: "Foto"; chevron: true; onClicked: { attachMenu.pendingAction = 1; attachMenu.accept() } }
-                NavRow { text: "Álbum (varias fotos)"; chevron: true; onClicked: { attachMenu.pendingAction = 2; attachMenu.accept() } }
-                NavRow { text: "Vídeo"; chevron: true; onClicked: { attachMenu.pendingAction = 3; attachMenu.accept() } }
-                NavRow { text: "Música / audio"; chevron: true; onClicked: { attachMenu.pendingAction = 4; attachMenu.accept() } }
-                NavRow { text: "Archivo"; chevron: true; onClicked: { attachMenu.pendingAction = 5; attachMenu.accept() } }
-                NavRow { text: "Sticker"; chevron: true; onClicked: { attachMenu.pendingAction = 6; attachMenu.accept() } }
-                NavRow { text: "Ubicación"; chevron: false; onClicked: { attachMenu.pendingAction = 7; attachMenu.accept() } }
-                NavRow { text: "Ubicación en vivo"; chevron: false; onClicked: { attachMenu.pendingAction = 12; attachMenu.accept() } }
-                NavRow { text: "Encuesta"; chevron: true; onClicked: { attachMenu.pendingAction = 8; attachMenu.accept() } }
-                NavRow { text: "Contacto"; chevron: true; onClicked: { attachMenu.pendingAction = 9; attachMenu.accept() } }
-                NavRow { text: "Mensaje de voz"; chevron: false; onClicked: { attachMenu.pendingAction = 10; attachMenu.accept() } }
-                NavRow { text: "Vídeomensaje"; chevron: true; onClicked: { attachMenu.pendingAction = 11; attachMenu.accept() } }
-            }
-        }
-
-        onAccepted: attachTimer.restart()
+    // ---- attachment menu (a page, so navigation is reliable) ----
+    function openAttachMenu() {
+        pageStack.push(Qt.resolvedUrl("AttachMenuPage.qml"), {
+            handler: function(key) { chatPage.handleAttachment(key) }
+        })
     }
 
-    Timer {
-        id: attachTimer
-        interval: 250
-        onTriggered: {
-            switch (attachMenu.pendingAction) {
-            case 1: pageStack.push(imagePickerComponent); break
-            case 2: albumPicker.open(); break
-            case 3: pageStack.push(videoPickerComponent); break
-            case 4: pageStack.push(musicPickerComponent); break
-            case 5: pageStack.push(documentPickerComponent); break
-            case 6: pageStack.push(Qt.resolvedUrl("StickersPage.qml"), { pickMode: true }); break
-            case 7: positionSource.update(); break
-            case 8: pageStack.push(Qt.resolvedUrl("NewPollPage.qml")); break
-            case 9: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true }); break
-            case 10: voiceTimer.restart(); break
-            case 11: pageStack.push(Qt.resolvedUrl("VideoNotePage.qml")); break
-            case 12: liveLocationDialog.open(); break
-            }
-            attachMenu.pendingAction = 0
+    function handleAttachment(key) {
+        switch (key) {
+        case "photo": pageStack.replace(imagePickerComponent); break
+        case "video": pageStack.replace(videoPickerComponent); break
+        case "music": pageStack.replace(musicPickerComponent); break
+        case "document": pageStack.replace(documentPickerComponent); break
+        case "sticker": pageStack.replace(Qt.resolvedUrl("StickersPage.qml"), { pickMode: true }); break
+        case "poll": pageStack.replace(Qt.resolvedUrl("NewPollPage.qml")); break
+        case "contact": pageStack.replace(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true }); break
+        case "videonote": pageStack.replace(Qt.resolvedUrl("VideoNotePage.qml")); break
+        case "album":
+            pageStack.pop()
+            albumTimer.restart()
+            break
+        case "location":
+            pageStack.pop()
+            locationTimer.restart()
+            break
+        case "live":
+            pageStack.pop()
+            liveTimer.restart()
+            break
+        case "voice":
+            pageStack.pop()
+            voiceTimer.restart()
+            break
         }
     }
-    Timer {
-        id: voiceTimer
-        interval: 250
-        onTriggered: voiceDialog.open()
-    }
+
+    Timer { id: albumTimer; interval: 350; onTriggered: albumPicker.open() }
+    Timer { id: locationTimer; interval: 350; onTriggered: positionSource.update() }
+    Timer { id: liveTimer; interval: 350; onTriggered: liveLocationDialog.open() }
+    Timer { id: voiceTimer; interval: 350; onTriggered: voiceDialog.open() }
 
     // ---- voice recording ----
     Dialog {

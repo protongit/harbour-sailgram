@@ -17,6 +17,7 @@
 #include "qrimageprovider.h"
 #include "voicerecorder.h"
 #include "lottieimageprovider.h"
+#include "voicerecorder.h"
 
 // In local (no-daemon) mode the UI itself serves the share D-Bus interface
 // so other apps can share content to Sailgram.
@@ -271,6 +272,120 @@ int main(int argc, char *argv[])
             if (!pass)
                 qInfo() << "[calltest] FAIL";
             return pass ? 0 : 1;
+        }
+
+        if (qstrcmp(argv[i], "--voicetest") == 0) {
+            // Verifies sending a real recorded .ogg voice note.
+            QCoreApplication vApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(90000);
+            bool pass = false;
+            bool sent = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            // Pick the newest OGG/Opus recording (audiotest sample or voice note).
+            QString voicePath;
+            QDir dataDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+            QFileInfoList files = dataDir.entryInfoList(QStringList() << "audiotest-sample*",
+                                                        QDir::Files, QDir::Time);
+            files += dataDir.entryInfoList(QStringList() << "voice-*.ogg", QDir::Files, QDir::Time);
+            for (const QFileInfo &fi : files) {
+                QFile f(fi.absoluteFilePath());
+                if (f.open(QIODevice::ReadOnly)) {
+                    const QByteArray magic = f.read(4);
+                    if (magic == QByteArrayLiteral("OggS")) {
+                        voicePath = fi.absoluteFilePath();
+                        break;
+                    }
+                }
+            }
+            qInfo() << "[voicetest] file" << voicePath;
+            QObject::connect(&client, &TelegramClient::authStateChanged, [&]() {
+                if (client.authState() == "ready")
+                    poll->start();
+            });
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.chatList()->rowCount() == 0)
+                    return;
+                poll->stop();
+                if (sent)
+                    return;
+                sent = true;
+                client.createSavedMessagesChat();
+            });
+            QObject::connect(&client, &TelegramClient::chatCreated, [&](qint64 chatId) {
+                if (!sent)
+                    return;
+                qInfo() << "[voicetest] sending to Saved Messages" << chatId;
+                client.openChat(chatId);
+                QTimer::singleShot(1500, [&]() {
+                    if (voicePath.isEmpty()) {
+                        qInfo() << "[voicetest] FAIL: no recorded file";
+                        loop.quit();
+                        return;
+                    }
+                    client.sendVoice(voicePath, 2, "");
+                });
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed, [&](const QString &op, const QString &err) {
+                if (op == "sendVoice") {
+                    qInfo() << "[voicetest] FAIL:" << err;
+                    loop.quit();
+                }
+            });
+            QObject::connect(&client, &TelegramClient::messageSent, [&](qint64 chatId) {
+                Q_UNUSED(chatId);
+                pass = true;
+                qInfo() << "[voicetest] PASS: voice note sent";
+                loop.quit();
+            });
+            client.start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[voicetest] FAIL (no confirmation)";
+            return pass ? 0 : 1;
+        }
+
+        if (qstrcmp(argv[i], "--audiotest") == 0) {
+            // Diagnoses the audio recorder formats and records a 2s sample.
+            QCoreApplication aApp(argc, argv);
+            VoiceRecorder rec;
+            qInfo() << "[audiotest] containers:" << rec.supportedContainers();
+            qInfo() << "[audiotest] codecs:" << rec.supportedAudioCodecs();
+            qInfo() << "[audiotest] inputs:" << rec.audioInputs();
+            const QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                    + "/audiotest-sample";
+            rec.setOutputLocation(QUrl::fromLocalFile(path));
+            bool done = false;
+            QObject::connect(&rec, &VoiceRecorder::stateChanged, [&]() {
+                if (rec.state() == VoiceRecorder::StoppedState && rec.duration() > 0 && !done) {
+                    done = true;
+                    qInfo() << "[audiotest] recorded" << rec.duration() << "ms, container"
+                            << rec.containerFormat() << "codec" << rec.audioCodec();
+                }
+            });
+            rec.record();
+            QTimer::singleShot(2500, &rec, [&]() { rec.stop(); });
+            QTimer::singleShot(4000, &aApp, [&]() {
+                const QStringList names = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+                        .entryList(QStringList() << "audiotest-sample*", QDir::Files);
+                for (const QString &n : names) {
+                    const QString p = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + n;
+                    QFile f(p);
+                    QByteArray head;
+                    if (f.open(QIODevice::ReadOnly)) {
+                        head = f.read(8);
+                        qInfo() << "[audiotest] file" << n << "size" << f.size()
+                                << "magic" << head.toHex();
+                    }
+                }
+                aApp.quit();
+            });
+            return aApp.exec();
         }
 
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {

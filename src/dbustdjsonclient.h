@@ -31,6 +31,7 @@ public:
     void switchAccount(int index);
     void reloadClient();
     void testNotification();
+    QJsonObject snapshot();
     QVariantMap takePendingShare();
 
 private slots:

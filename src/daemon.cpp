@@ -119,7 +119,10 @@ public slots:
 
     void TestNotification()
     {
-        publishNotification(0, QStringLiteral("Sailgram"),
+        qint64 chatId = 0;
+        if (m_client && m_client->chatList()->rowCount() > 0)
+            chatId = m_client->chatList()->chatIdAt(0);
+        publishNotification(chatId, QStringLiteral("Sailgram"),
                             QStringLiteral("Las notificaciones del sistema funcionan correctamente."));
     }
 
@@ -127,6 +130,13 @@ public slots:
     {
         if (reloadHandler)
             reloadHandler();
+    }
+
+    QString GetSnapshot()
+    {
+        if (!m_client)
+            return QStringLiteral("{}");
+        return QString::fromUtf8(QJsonDocument(m_client->snapshotJson()).toJson(QJsonDocument::Compact));
     }
 
     void Share(const QVariantMap &config)
@@ -183,6 +193,9 @@ private:
         hints.insert(QStringLiteral("x-nemo-item-count"), int(1));
         hints.insert(QStringLiteral("x-nemo-feedback"), QStringLiteral("chat"));
         hints.insert(QStringLiteral("urgency"), int(1)); // normal
+        const QString avatar = m_client ? m_client->chatAvatarPath(chatId) : QString();
+        if (!avatar.isEmpty())
+            hints.insert(QStringLiteral("image-path"), QStringLiteral("file://") + avatar);
         QStringList actions;
         actions << QStringLiteral("default") << QStringLiteral("Abrir");
         QList<QVariant> args;

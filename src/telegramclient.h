@@ -55,6 +55,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(bool currentChatIsSecret READ currentChatIsSecret NOTIFY currentChatChanged)
     Q_PROPERTY(bool currentChatCanSend READ currentChatCanSend NOTIFY currentChatChanged)
     Q_PROPERTY(qint64 currentChatUnread READ currentChatUnread NOTIFY currentChatChanged)
+    Q_PROPERTY(bool currentChatIsForum READ currentChatIsForum NOTIFY currentChatChanged)
     Q_PROPERTY(bool loadingHistory READ loadingHistory NOTIFY loadingHistoryChanged)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY hasMoreHistoryChanged)
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
@@ -121,6 +122,7 @@ public:
     bool currentChatIsSecret() const;
     bool currentChatCanSend() const;
     qint64 currentChatUnread() const;
+    bool currentChatIsForum() const;
     bool loadingHistory() const { return m_loadingHistory; }
     bool hasMoreHistory() const { return m_hasMoreHistory; }
     QString currentChatDraft() const;
@@ -328,6 +330,8 @@ public:
     Q_INVOKABLE QVariantMap chatInfo(qint64 chatId) const;
     Q_INVOKABLE QVariantMap userInfo(qint64 userId) const;
     Q_INVOKABLE QString userPhotoPath(qint64 userId);
+    QString chatAvatarPath(qint64 chatId);
+    QString userAvatarPath(qint64 userId);
     Q_INVOKABLE QVariantMap messageInfo(qint64 messageId) const;
     Q_INVOKABLE QVariantMap replyPreview(qint64 messageId) const;
     Q_INVOKABLE QString formatEntities(const QString &text, const QJsonArray &entities) const;
@@ -389,6 +393,12 @@ public:
     // Raw JSON channel (used by the D-Bus daemon to serve UI clients).
     void sendRawJson(const QJsonObject &obj);
     QJsonObject executeRawJson(const QJsonObject &obj);
+
+    // Startup cache: the daemon serves its warm chat/user cache in one call so
+    // a fresh UI paints the chat list immediately (no per-chat round trips).
+    QJsonObject snapshotJson() const;
+    void applySnapshot(const QJsonObject &snapshot);
+    Q_INVOKABLE void requestSnapshot();
     void ensureCredentialsFresh();
 
 signals:
@@ -485,6 +495,7 @@ private:
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
     QSet<quint64> m_silentExtras;
     int m_autoFill;
+    qint64 m_startedAtMs;
     bool m_parametersSent;
     bool m_keySent;
     int m_callId;
