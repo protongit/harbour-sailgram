@@ -169,6 +169,11 @@ Page {
 
             SectionHeader { text: "Acciones" }
             MenuItem {
+                text: "Administración avanzada"
+                visible: tg.currentChatType !== "private"
+                onClicked: pageStack.push(Qt.resolvedUrl("GroupAdminPage.qml"), { chatId: chatInfoPage.chatId })
+            }
+            MenuItem {
                 text: "Añadir miembros"
                 onClicked: pageStack.push(Qt.resolvedUrl("AddMembersPage.qml"), { chatId: chatInfoPage.chatId })
             }

@@ -189,6 +189,7 @@ Item {
                             case "poll": return pollComponent
                             case "contact": return contactComponent
                             case "call": return callComponent
+                            case "invoice": return invoiceComponent
                             default: return unsupportedComponent
                             }
                         }
@@ -466,20 +467,70 @@ Item {
         Item {
             width: Math.min(192, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
             height: width
+
+            // Video stickers (WebM) play inline; Lottie (TGS) shows thumbnail.
+            Video {
+                anchors.fill: parent
+                visible: model.stickerFormat === "stickerFormatWebm" && model.localIsComplete
+                source: visible ? "file://" + model.filePath : ""
+                autoPlay: true
+                muted: true
+                fillMode: VideoOutput.PreserveAspectFit
+                onStopped: if (visible) play()
+            }
             Image {
                 anchors.fill: parent
+                visible: model.stickerFormat !== "stickerFormatWebm" || !model.localIsComplete
                 source: model.thumbPath !== "" ? "file://" + model.thumbPath
-                       : (model.filePath !== "" ? "file://" + model.filePath : "")
+                       : (model.filePath !== "" && model.stickerFormat !== "stickerFormatTgs" ? "file://" + model.filePath : "")
                 fillMode: Image.PreserveAspectFit
                 smooth: true
             }
             Label {
                 anchors.bottom: parent.bottom
                 anchors.horizontalCenter: parent.horizontalCenter
-                visible: model.isAnimated
+                visible: model.stickerFormat === "stickerFormatTgs"
                 text: model.stickerEmoji + " (animado)"
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
+            }
+        }
+    }
+
+    Component {
+        id: invoiceComponent
+        Column {
+            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            spacing: Theme.paddingSmall / 2
+            Label {
+                width: parent.width
+                text: "💳 " + model.invoiceTitle
+                wrapMode: Text.Wrap
+                color: Theme.primaryColor
+                font.pixelSize: Theme.fontSizeSmall
+                font.bold: true
+            }
+            Label {
+                width: parent.width
+                visible: model.invoiceDescription !== ""
+                text: model.invoiceDescription
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
+            Label {
+                width: parent.width
+                text: (model.invoiceAmount / 100).toFixed(2) + " " + model.invoiceCurrency
+                color: Theme.highlightColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
+            Label {
+                width: parent.width
+                text: "Los pagos no están disponibles en Sailgram"
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+                font.italic: true
             }
         }
     }

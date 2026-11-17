@@ -7,19 +7,34 @@ Page {
 
     property real fromChatId: 0
     property var messageIds: []
+    property var shareContent: null
+
+    readonly property bool sharing: shareContent !== null && shareContent.resources !== undefined && shareContent.resources.length > 0
+
+    Connections {
+        target: tg
+        onOperationOk: {
+            if (op === "shared" || op === "forward")
+                pageStack.pop()
+        }
+    }
 
     SilicaListView {
         anchors.fill: parent
         model: tg.chatList
-        header: PageHeader { title: "Reenviar a…" }
+        header: PageHeader { title: sharing ? "Compartir a…" : "Reenviar a…" }
         clip: true
 
         delegate: ListItem {
             width: parent.width
             contentHeight: Theme.itemSizeMedium
             onClicked: {
-                tg.forwardMessages(fromChatId, messageIds, model.chatId)
-                pageStack.pop()
+                if (sharing) {
+                    tg.sendSharedTo(model.chatId, shareContent.resources)
+                } else {
+                    tg.forwardMessages(fromChatId, messageIds, model.chatId)
+                    pageStack.pop()
+                }
             }
 
             Row {

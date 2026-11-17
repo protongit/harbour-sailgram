@@ -109,6 +109,23 @@ public slots:
             switchHandler(index);
     }
 
+    void Share(const QVariantMap &config)
+    {
+        if (m_client)
+            m_client->setPendingShare(config);
+        QProcess::startDetached(QStringLiteral("/usr/bin/invoker"),
+                                QStringList() << QStringLiteral("--single-instance")
+                                              << QStringLiteral("--type=silica-qt5")
+                                              << QStringLiteral("/usr/bin/harbour-sailgram"));
+    }
+
+    QVariantMap TakePendingShare()
+    {
+        if (m_client)
+            return m_client->takePendingShareLocal();
+        return QVariantMap();
+    }
+
     void Quit()
     {
         qApp->quit();

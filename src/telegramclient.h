@@ -177,6 +177,7 @@ public:
     Q_INVOKABLE void sendVideoNote(const QString &path, int duration);
     Q_INVOKABLE void loadPinnedMessage();
     Q_INVOKABLE void openMessageLink(const QString &url);
+    Q_INVOKABLE void copyMessageLink(qint64 messageId);
     Q_INVOKABLE void openBotStart(const QString &username, const QString &param);
     Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
@@ -250,6 +251,16 @@ public:
     Q_INVOKABLE void addChatMembers(qint64 chatId, const QVariantList &userIds);
     Q_INVOKABLE void createInviteLink(qint64 chatId);
     Q_INVOKABLE QVariantMap chatAdministrators(qint64 chatId);
+    Q_INVOKABLE void setChatPermissions(qint64 chatId, const QVariantMap &perms);
+    Q_INVOKABLE void setSlowMode(qint64 chatId, int seconds);
+    Q_INVOKABLE void setDiscussionGroup(qint64 chatId, qint64 discussionChatId);
+    Q_INVOKABLE void loadChatStatistics(qint64 chatId);
+    Q_INVOKABLE void setChatBackground(qint64 chatId, const QString &imagePath);
+    Q_INVOKABLE void setChatAutoDelete(qint64 chatId, int seconds);
+    Q_INVOKABLE QVariantMap takePendingShare();
+    Q_INVOKABLE void sendSharedTo(qint64 chatId, const QVariantList &resources);
+    void setPendingShare(const QVariantMap &config);
+    QVariantMap takePendingShareLocal();
 
     // ---- stickers ----
     Q_INVOKABLE QVariantList stickerSets();
@@ -347,6 +358,7 @@ signals:
     void pinnedMessageChanged();
     void chatOpenedFromLink(qint64 chatId, qint64 messageId);
     void contactsImported(int count);
+    void transportReady();
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -362,6 +374,7 @@ signals:
     void stickersReady(const QVariantList &sets);
     void membersReady(const QVariantList &membersList);
     void adminsReady(const QVariantMap &admins);
+    void statisticsReady(const QVariantMap &statsData);
     void fullInfoReady(qint64 chatId, const QVariantMap &info);
     void messageSent(qint64 chatId);
     void operationOk(const QString &op);
@@ -426,6 +439,7 @@ private:
     QHash<QString, QJsonObject> m_options;
     QHash<qint64, QJsonObject> m_fullInfoCache;
     QHash<qint64, QJsonObject> m_activeStories;
+    QVariantMap m_pendingShare;
     QSet<qint64> m_requestedUsers;
     QSet<qint64> m_requestedChats;
     QSet<int> m_downloadingFiles;

@@ -901,6 +901,13 @@ Page {
                 }
             }
             MenuItem {
+                text: "Copiar enlace del mensaje"
+                onClicked: {
+                    actionsDialog.accept()
+                    tg.copyMessageLink(actionMessageId)
+                }
+            }
+            MenuItem {
                 text: "Reenviar"
                 onClicked: {
                     actionsDialog.accept()

@@ -70,13 +70,30 @@ ApplicationWindow {
 
     onApplicationActiveChanged: {
         tg.setUiActive(applicationActive)
-        if (applicationActive)
+        if (applicationActive) {
             messengerNotification.close()
+            shareCheckTimer.restart()
+        }
     }
+
+    function checkPendingShare() {
+        if (tg.authState !== "ready")
+            return
+        var s = tg.takePendingShare()
+        if (s && s.resources && s.resources.length > 0) {
+            pageStack.push(Qt.resolvedUrl("pages/ForwardPage.qml"), { shareContent: s })
+        }
+    }
+
+    Timer { id: shareCheckTimer; interval: 1200; onTriggered: app.checkPendingShare() }
 
     Connections {
         target: tg
-        onAuthStateChanged: navTimer.restart()
+        onAuthStateChanged: {
+            navTimer.restart()
+            if (tg.authState === "ready")
+                shareCheckTimer.restart()
+        }
         onNotificationRequested: {
             messengerNotification.summary = title
             messengerNotification.body = text

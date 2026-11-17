@@ -53,6 +53,22 @@ Dialog {
             id: multipleSwitch
             text: "Permitir varias respuestas"
         }
+        TextSwitch {
+            id: quizSwitch
+            text: "Modo concurso (respuesta correcta)"
+        }
+        ComboBox {
+            id: correctBox
+            width: parent.width
+            visible: quizSwitch.checked
+            label: "Respuesta correcta"
+            menu: ContextMenu {
+                MenuItem { text: "Opción 1" }
+                MenuItem { text: "Opción 2" }
+                MenuItem { text: "Opción 3" }
+                MenuItem { text: "Opción 4" }
+            }
+        }
     }
 
     canAccept: questionField.text.length > 0 && option1.text.length > 0 && option2.text.length > 0
@@ -61,6 +77,8 @@ Dialog {
         var options = [option1.text, option2.text]
         if (option3.text.length > 0) options.push(option3.text)
         if (option4.text.length > 0) options.push(option4.text)
-        tg.sendPoll(questionField.text, options, anonymousSwitch.checked, multipleSwitch.checked, false, 0)
+        tg.sendPoll(questionField.text, options, anonymousSwitch.checked,
+                    quizSwitch.checked ? false : multipleSwitch.checked,
+                    quizSwitch.checked, correctBox.currentIndex)
     }
 }

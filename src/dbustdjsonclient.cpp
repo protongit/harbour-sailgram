@@ -142,3 +142,13 @@ void DBusTdJsonClient::switchAccount(int index)
     if (m_iface)
         m_iface->asyncCall(QStringLiteral("SwitchAccount"), index);
 }
+
+QVariantMap DBusTdJsonClient::takePendingShare()
+{
+    if (!m_iface)
+        return QVariantMap();
+    QDBusReply<QVariantMap> reply = m_iface->call(QStringLiteral("TakePendingShare"));
+    if (reply.isValid())
+        return reply.value();
+    return QVariantMap();
+}

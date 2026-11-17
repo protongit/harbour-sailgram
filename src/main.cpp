@@ -8,12 +8,30 @@
 #include <QDateTime>
 #include <QQmlComponent>
 #include <QQmlError>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 
 #include <sailfishapp.h>
 
 #include "telegramclient.h"
 #include "qrimageprovider.h"
 #include "voicerecorder.h"
+
+// In local (no-daemon) mode the UI itself serves the share D-Bus interface
+// so other apps can share content to Sailgram.
+class LocalShareAdapter : public QObject
+{
+    Q_OBJECT
+public:
+    explicit LocalShareAdapter(TelegramClient *client, QObject *parent = nullptr)
+        : QObject(parent), m_client(client) {}
+public slots:
+    void Share(const QVariantMap &config) { m_client->setPendingShare(config); }
+    QVariantMap TakePendingShare() { return m_client->takePendingShareLocal(); }
+    QString GetStatus() { return QStringLiteral("ui-local"); }
+private:
+    TelegramClient *m_client;
+};
 
 // Append Qt log messages to AppDataLocation/app.log (the only reliable log
 // location for sailjailed apps) and mirror them to stderr.
@@ -88,8 +106,25 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);
     view->engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
 
+    static LocalShareAdapter *shareAdapter = nullptr;
+    QObject::connect(&client, &TelegramClient::transportReady, [&client]() {
+        if (client.proxyMode() || shareAdapter)
+            return;
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected() || bus.interface()->isServiceRegistered(QStringLiteral("org.hensip.sailgram")))
+            return;
+        if (bus.registerService(QStringLiteral("org.hensip.sailgram"))) {
+            shareAdapter = new LocalShareAdapter(&client);
+            bus.registerObject(QStringLiteral("/org/hensip/sailgram"), shareAdapter,
+                               QDBusConnection::ExportAllSlots);
+            qDebug() << "Local share D-Bus service registered";
+        }
+    });
+
     view->setSource(SailfishApp::pathTo(QStringLiteral("qml/harbour-sailgram.qml")));
     view->show();
 
     return app->exec();
 }
+
+#include "main.moc"

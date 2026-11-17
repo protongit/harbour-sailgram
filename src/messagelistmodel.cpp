@@ -454,6 +454,21 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         }
         return rows;
     }
+    case StickerFormatRole: {
+        const QString fmt = content.value(QStringLiteral("sticker")).toObject()
+                .value(QStringLiteral("format")).toObject().value(QStringLiteral("@type")).toString();
+        if (fmt == QLatin1String("stickerFormatWebm") && mainFileId)
+            m_client->ensureFileDownloaded(mainFileId, 2);
+        return fmt;
+    }
+    case InvoiceTitleRole:
+        return content.value(QStringLiteral("title")).toString();
+    case InvoiceDescriptionRole:
+        return content.value(QStringLiteral("description")).toString();
+    case InvoiceAmountRole:
+        return content.value(QStringLiteral("total_amount")).toVariant().toLongLong();
+    case InvoiceCurrencyRole:
+        return content.value(QStringLiteral("currency")).toString();
     default:
         return QVariant();
     }
@@ -518,6 +533,11 @@ QHash<int, QByteArray> MessageListModel::roleNames() const
     roles[IsPinnedRole] = "isPinned";
     roles[ReactionsRole] = "reactions";
     roles[InlineKeyboardRole] = "inlineKeyboard";
+    roles[StickerFormatRole] = "stickerFormat";
+    roles[InvoiceTitleRole] = "invoiceTitle";
+    roles[InvoiceDescriptionRole] = "invoiceDescription";
+    roles[InvoiceAmountRole] = "invoiceAmount";
+    roles[InvoiceCurrencyRole] = "invoiceCurrency";
     return roles;
 }
 

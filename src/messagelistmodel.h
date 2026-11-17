@@ -71,7 +71,12 @@ public:
         HasTimestampRole,
         IsPinnedRole,
         ReactionsRole,
-        InlineKeyboardRole
+        InlineKeyboardRole,
+        StickerFormatRole,
+        InvoiceTitleRole,
+        InvoiceDescriptionRole,
+        InvoiceAmountRole,
+        InvoiceCurrencyRole
     };
 
     explicit MessageListModel(TelegramClient *client, QObject *parent = nullptr);

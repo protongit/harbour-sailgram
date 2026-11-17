@@ -52,7 +52,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Mensajes de servicio | ✅ | |
 | Separadores de fecha | ✅ | |
 | Traducir mensajes | ✅ | translateMessageText + diálogo |
-| Mensajes de pago/estrellas | ⬜ | |
+| Mensajes de pago/estrellas | 🔶 | Visualización de facturas/pagos ✅; el flujo de compra requiere proveedor de pagos (no disponible en Sailfish) |
 
 ## Multimedia
 | Funcionalidad | Estado | Notas |
@@ -64,10 +64,10 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Notas de voz (grabar/enviar/reproducir) | ✅ | AudioRecorder |
 | Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
-| Stickers | 🔶 | estáticos ✅; animados (TGS/WebM) se muestran como thumbnail |
+| Stickers | 🔶 | Estáticos ✅, vídeo WebM se reproduce ✅; TGS (Lottie) se muestra como thumbnail (falta renderizador Lottie) |
 | Ubicación (enviar/ver) | ✅ | PositionSource; abrir en mapa externo |
 | Compartir contacto | ✅ | |
-| Encuestas (crear/votar/cerrar) | ✅ | quiz 🔶 (backend) |
+| Encuestas (crear/votar/cerrar) | ✅ | Regulares, multirrespuesta y quiz con respuesta correcta |
 | Descargas con progreso | ✅ | |
 | Álbumes (varias fotos) | ✅ | sendMessageAlbum + MultiImagePickerDialog |
 
@@ -92,10 +92,10 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Unirse por enlace | ✅ | JoinLinkPage |
 | Abandonar grupo/canal | ✅ | |
 | Vaciar historial | ✅ | |
-| Permisos de grupo | ⬜ | setChatPermissions backend |
-| Modo lento | ⬜ | |
-| Canal de discusión vinculado | ⬜ | |
-| Estadísticas | ⬜ | |
+| Permisos de grupo | ✅ | GroupAdminPage: 14 permisos conmutables |
+| Modo lento | ✅ | GroupAdminPage (0s–1h) |
+| Canal de discusión vinculado | ✅ | Crear y vincular grupo de discusión |
+| Estadísticas | ✅ | Miembros, mensajes, lectores, medias, top senders |
 
 ## Contactos
 | Funcionalidad | Estado | Notas |
@@ -129,7 +129,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Privacidad (reglas granulares) | ✅ | Editor de 8 ajustes (todos/contactos/nadie) |
 | Idioma | ✅ | ComboBox de idiomas (language_pack_id) |
 | Tema claro/oscuro | ✅ | ambience Sailfish automático |
-| Fondo de chat personalizado | ⬜ | |
+| Fondo de chat personalizado | ✅ | Imagen propia por chat (only_for_self) |
 | Ajustes de API (api_id/hash) | ✅ | ApiSettingsPage |
 
 ## Sistema
@@ -138,7 +138,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Notificaciones del sistema | ✅ | Nemo Notifications (UI) + freedesktop Notify (daemon) |
 | Notificaciones en segundo plano | ✅ | sailgramd (systemd user + D-Bus), TDLib siempre activo |
 | Cover con no leídos | ✅ | |
-| Compartir desde otras apps | ⬜ | Sailfish.TransferEngine |
+| Compartir desde otras apps | ✅ | Plugin sharing v2 + D-Bus + selector de chat |
 | Sandbox sailjail | ✅ | Internet |
 
 ## Bots y extras
@@ -149,6 +149,18 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Bots inline | ✅ | @bot consulta → panel de resultados → envío |
 | Deep links (t.me) | ✅ | Invitaciones, chats públicos y enlaces a mensajes (getMessageLinkInfo) |
 | Historias (stories) | ✅ | Tray, visor, publicar (foto), borrar |
-| Premium/regalos/boosts | ⬜ | |
+| Premium/regalos/boosts | 🔶 | Mensajes de regalo/sorteo mostrados ✅; compras/boosts requieren pagos Stars (no disponible en Sailfish) |
 | Mensajes guardados | ✅ | |
 | Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje |
+| Copiar enlace de mensaje | ✅ | getMessageLink |
+| Autoeliminación de mensajes | ✅ | Temporizador por chat (24h/7d/1mes) |
+## Limitaciones conocidas (justificadas)
+
+| Funcionalidad | Motivo |
+|---|---|
+| Llamadas de voz/vídeo y videollamadas grupales | Requieren **tgcalls** (WebRTC). Sailfish OS no incluye WebRTC y su compilación para aarch64-meego (depot_tools + gn + ninja, varios GB) no es viable en este entorno. TDLib gestiona la señalización pero no el medio. Los mensajes de llamada se muestran correctamente. |
+| Iniciar chats secretos | Limitación de **TDLib**: `createSecretChat` solo abre chats secretos existentes; la iniciación requiere el protocolo de clientes oficiales. Sailgram los recibe y usa (use_secret_chats=true). |
+| Stickers animados TGS (Lottie) | Requiere un renderizador Lottie; se muestra el thumbnail estático. Los stickers de vídeo (WebM) sí se reproducen. |
+| Compras Premium/Stars/regalos | Requieren proveedores de pago (Google Play/App Store/Fragment) no disponibles en Sailfish. Se muestra el contenido relacionado. |
+| Cuentas de prueba 99966 (test DC) | **Telegram las desactivó en enero de 2026** (tdlib/td#3083). El self-test usa modo conexión, cuenta real o bot token. |
+| Foros (temas de supergrupos) | Pendiente para una versión futura; los mensajes se muestran en la vista principal del chat. |

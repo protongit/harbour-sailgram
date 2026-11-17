@@ -15,7 +15,7 @@ BuildRequires:  pkgconfig(Qt5Multimedia)
 BuildRequires:  desktop-file-utils
 
 # Bundled TDLib (private library)
-%define __provides_exclude_from ^%{_datadir}/%{name}/(lib|QtContacts)/.*$
+%define __provides_exclude_from ^(%{_datadir}/%{name}/(lib|QtContacts)/.*|/usr/lib64/nemo-transferengine/plugins/sharing/libsailgramshareplugin\\.so)$
 %define __requires_exclude ^libtdjson\\.so.*$
 
 %description
@@ -35,6 +35,11 @@ cd daemon-build
 qmake -qt=5 ../sailgramd.pro
 %make_build
 cd ..
+mkdir -p shareplugin-build
+cd shareplugin-build
+qmake -qt=5 ../shareplugin/shareplugin.pro
+%make_build
+cd ..
 
 %install
 %qmake5_install
@@ -42,6 +47,12 @@ cd ..
 cd daemon-build
 make install INSTALL_ROOT=%{buildroot}
 cd ..
+cd shareplugin-build
+make install INSTALL_ROOT=%{buildroot}
+cd ..
+
+# Share UI QML (loaded out-of-process by the Sailfish sharing dialog)
+install -Dpm0644 sharing/SailgramShare.qml %{buildroot}%{_datadir}/%{name}/sharing/SailgramShare.qml
 
 # systemd user unit + D-Bus activation + sailjail permission
 install -Dpm0644 packaging/sailgramd.service %{buildroot}/usr/lib/systemd/user/sailgramd.service
@@ -61,6 +72,7 @@ cp -a %{_libdir}/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
 %defattr(-,root,root,-)
 %{_bindir}/%{name}
 %{_bindir}/sailgramd
+/usr/lib64/nemo-transferengine/plugins/sharing/libsailgramshareplugin.so
 /usr/lib/systemd/user/sailgramd.service
 %{_datadir}/dbus-1/services/org.hensip.sailgram.service
 /etc/sailjail/permissions/SailgramDaemon.permission
