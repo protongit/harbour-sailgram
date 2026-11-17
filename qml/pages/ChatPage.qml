@@ -14,6 +14,9 @@ Page {
     property real editingMessageId: 0
     property bool pickingAttachment: false
     property bool searchMode: false
+    property string inlineQueryId: ""
+    property var inlineResults: []
+    property alias messageList: messageList
 
     onStatusChanged: {
         if (status === PageStatus.Active && chatId !== 0) {
@@ -111,10 +114,39 @@ Page {
             visible: chatPage.searchMode
             placeholderText: "Buscar en este chat"
             EnterKey.iconSource: "image://theme/icon-m-search"
-            EnterKey.onClicked: tg.searchInChat(text)
+            EnterKey.onClicked: tg.searchInChatFiltered(text, searchFilter.currentFilter)
             onTextChanged: {
                 if (text.length === 0)
                     tg.searchInChat("")
+            }
+        }
+
+        ComboBox {
+            id: searchFilter
+            width: parent.width
+            visible: chatPage.searchMode
+            label: "Filtro"
+            property string currentFilter: "searchMessagesFilterEmpty"
+            menu: ContextMenu {
+                MenuItem { text: "Todos los mensajes" }
+                MenuItem { text: "Fotos" }
+                MenuItem { text: "Vídeos" }
+                MenuItem { text: "Documentos" }
+                MenuItem { text: "Audio" }
+                MenuItem { text: "Notas de voz" }
+                MenuItem { text: "Enlaces" }
+                MenuItem { text: "Menciones" }
+                MenuItem { text: "Mensajes fijados" }
+            }
+            onCurrentIndexChanged: {
+                var filters = ["searchMessagesFilterEmpty", "searchMessagesFilterPhoto",
+                               "searchMessagesFilterVideo", "searchMessagesFilterDocument",
+                               "searchMessagesFilterAudio", "searchMessagesFilterVoiceNote",
+                               "searchMessagesFilterUrl", "searchMessagesFilterMention",
+                               "searchMessagesFilterPinned"]
+                currentFilter = filters[currentIndex] || "searchMessagesFilterEmpty"
+                if (chatSearchField.text !== "" || currentIndex > 0)
+                    tg.searchInChatFiltered(chatSearchField.text, currentFilter)
             }
         }
     }
@@ -135,10 +167,48 @@ Page {
         z: 5
     }
 
+    // ---- pinned message banner ----
+    Rectangle {
+        id: pinnedBanner
+        anchors.top: topArea.bottom
+        width: parent.width
+        height: visible ? pinnedLabel.height + 2 * Theme.paddingSmall : 0
+        visible: tg.pinnedMessageId !== 0
+        color: Theme.rgba(Theme.highlightBackgroundColor, 0.6)
+        z: 6
+
+        Label {
+            id: pinnedLabel
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            anchors.verticalCenter: parent.verticalCenter
+            text: "📌 " + tg.pinnedMessageText
+            truncationMode: TruncationMode.Fade
+            color: Theme.primaryColor
+            font.pixelSize: Theme.fontSizeSmall
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                tg.jumpToMessage(tg.pinnedMessageId)
+                pinnedJumpTimer.restart()
+            }
+        }
+    }
+    Timer {
+        id: pinnedJumpTimer
+        interval: 400
+        onTriggered: {
+            var row = tg.messages.rowOf(tg.pinnedMessageId)
+            if (row >= 0)
+                messageList.positionViewAtIndex(row, ListView.Center)
+        }
+    }
+
     // ---- messages ----
     SilicaListView {
         id: messageList
-        anchors.top: topArea.bottom
+        anchors.top: pinnedBanner.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: composeArea.top
@@ -250,6 +320,54 @@ Page {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         spacing: 0
+
+        // ---- inline bot results ----
+        Rectangle {
+            width: parent.width
+            height: visible ? Theme.itemSizeLarge + Theme.paddingSmall : 0
+            visible: inlineResults.length > 0
+            color: Theme.rgba(Theme.highlightBackgroundColor, 0.9)
+
+            SilicaListView {
+                anchors.fill: parent
+                anchors.margins: Theme.paddingSmall / 2
+                orientation: ListView.Horizontal
+                model: inlineResults
+                spacing: Theme.paddingSmall
+                clip: true
+
+                delegate: BackgroundItem {
+                    width: Theme.itemSizeLarge
+                    height: parent.height
+                    onClicked: {
+                        tg.sendInlineResult(inlineQueryId, modelData.id)
+                        composer.text = ""
+                        inlineResults = []
+                    }
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width
+                        spacing: 2
+                        Image {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Theme.itemSizeSmall
+                            height: width
+                            fillMode: Image.PreserveAspectCrop
+                            source: (modelData.thumbPath || "") !== "" ? "file://" + modelData.thumbPath : ""
+                            visible: (modelData.thumbPath || "") !== ""
+                        }
+                        Label {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: modelData.title !== "" ? modelData.title : modelData.type.replace("inlineQueryResult", "")
+                            truncationMode: TruncationMode.Fade
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            color: Theme.primaryColor
+                        }
+                    }
+                }
+            }
+        }
 
         // ---- bot reply keyboard ----
         Flow {
@@ -370,6 +488,7 @@ Page {
                     onTextChanged: {
                         typingTimer.restart()
                         draftTimer.restart()
+                        inlineTimer.restart()
                     }
                 }
 
@@ -389,6 +508,18 @@ Page {
         id: typingTimer
         interval: 3000
         onTriggered: tg.setTyping()
+    }
+    Timer {
+        id: inlineTimer
+        interval: 600
+        onTriggered: {
+            var m = composer.text.match(/^@([A-Za-z0-9_]+)\s+([\s\S]*)$/)
+            if (m) {
+                tg.searchInlineResults(m[1], m[2])
+            } else {
+                inlineResults = []
+            }
+        }
     }
     Timer {
         id: draftTimer
@@ -414,6 +545,13 @@ Page {
                 onClicked: {
                     attachMenu.accept()
                     pageStack.push(imagePickerComponent)
+                }
+            }
+            MenuItem {
+                text: "Álbum (varias fotos)"
+                onClicked: {
+                    attachMenu.accept()
+                    albumPicker.open()
                 }
             }
             MenuItem {
@@ -472,6 +610,13 @@ Page {
                     voiceDialog.open()
                 }
             }
+            MenuItem {
+                text: "Vídeomensaje"
+                onClicked: {
+                    attachMenu.accept()
+                    pageStack.push(Qt.resolvedUrl("VideoNotePage.qml"))
+                }
+            }
         }
     }
 
@@ -528,6 +673,22 @@ Page {
             running: recorder.recorderState === AudioRecorder.RecordingState
             repeat: true
             onTriggered: voiceDialog.seconds++
+        }
+    }
+
+    // ---- album picker ----
+    MultiImagePickerDialog {
+        id: albumPicker
+        onAccepted: {
+            var paths = []
+            for (var i = 0; i < selectedContent.count; ++i) {
+                var item = selectedContent.get(i)
+                var p = item.filePath || (item.url ? item.url.toString().replace("file://", "") : "")
+                if (p !== "")
+                    paths.push(p)
+            }
+            if (paths.length > 0)
+                tg.sendAlbum(paths, "")
         }
     }
 
@@ -603,6 +764,10 @@ Page {
             translationDialog.open()
         }
         onBotLocationRequested: positionSource.update()
+        onInlineResultsReady: {
+            inlineQueryId = queryId
+            inlineResults = results
+        }
     }
 
     // ---- send options (long-press send) ----

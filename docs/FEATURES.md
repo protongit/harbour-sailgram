@@ -10,11 +10,11 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Verificación en dos pasos (2FA) | ✅ | AuthPasswordPage + TwoFactorPage |
 | Registro de cuenta nueva | ✅ | AuthRegisterPage |
 | Login por QR (vincular dispositivo) | ✅ | requestQrCodeAuthentication + QR renderizado (qrcodegen) |
-| Login por email | ⬜ | Estados TDLib manejados, falta UI |
+| Login por email | ✅ | AuthEmailPage/AuthEmailCodePage |
 | Reenvío de código | ✅ | |
 | Cerrar sesión | ✅ | |
-| Cambio de número de teléfono | 🔶 | Backend (sendPhoneNumberCode/checkPhoneNumberCode); falta UI de código |
-| Eliminar cuenta | ⬜ | |
+| Cambio de número de teléfono | ✅ | ChangePhonePage (código en 2 pasos) |
+| Eliminar cuenta | ✅ | DeleteAccountPage |
 | Multi-cuenta | ⬜ | |
 
 ## Lista de chats
@@ -26,7 +26,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Silenciar chats | ✅ | |
 | Borradores (preview y guardado) | ✅ | setChatDraftMessage |
 | Chats archivados | ✅ | ArchivePage |
-| Carpetas de chats | 🔶 | Backend setChatFolderFilter; falta UI de pestañas |
+| Carpetas de chats | ✅ | Pestañas en ChatListPage + chatListFolder |
 | Marcar como leído/no leído | ✅ | |
 | Búsqueda en lista de chats | ✅ | SearchPage |
 | Fotos/avatares y estado en línea | ✅ | |
@@ -43,7 +43,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Reenviar | ✅ | ForwardPage |
 | Fijar mensajes | ✅ | |
 | Reacciones | ✅ | Enviar y mostrar; pulsar para alternar |
-| Mensajes programados | ✅ | scheduling_state + selector fecha/hora |
+| Mensajes programados | ✅ | Programar + ver/enviar ahora/eliminar (ScheduledMessagesPage) |
 | Envío silencioso | ✅ | mantener pulsado enviar |
 | Previsualización de enlaces | ✅ | web_page |
 | Copiar texto | ✅ | |
@@ -62,14 +62,14 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | GIFs/animaciones | ✅ | como vídeo |
 | Audio/música | ✅ | reproducción QtMultimedia |
 | Notas de voz (grabar/enviar/reproducir) | ✅ | AudioRecorder |
-| Videomensajes (redondos) | 🔶 | recepción/reproducción ✅; grabación ⬜ |
+| Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
 | Stickers | 🔶 | estáticos ✅; animados (TGS/WebM) se muestran como thumbnail |
 | Ubicación (enviar/ver) | ✅ | PositionSource; abrir en mapa externo |
 | Compartir contacto | ✅ | |
 | Encuestas (crear/votar/cerrar) | ✅ | quiz 🔶 (backend) |
 | Descargas con progreso | ✅ | |
-| Álbumes (varias fotos) | ⬜ | media_album_id disponible |
+| Álbumes (varias fotos) | ✅ | sendMessageAlbum + MultiImagePickerDialog |
 
 ## Chats secretos y llamadas
 | Funcionalidad | Estado | Notas |
@@ -85,9 +85,9 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Crear canal | ✅ | |
 | Info de grupo/canal (descripción, miembros) | ✅ | ChatInfoPage |
 | Lista de miembros | ✅ | |
-| Administradores | 🔶 | ver ✅; promover/degradar UI ⬜ |
-| Expulsar/banear miembros | 🔶 | backend ✅; UI ⬜ |
-| Añadir miembros | 🔶 | backend ✅; UI ⬜ |
+| Administradores | ✅ | Ver, promover y degradar desde lista de miembros |
+| Expulsar/banear miembros | ✅ | Menú contextual de miembros |
+| Añadir miembros | ✅ | AddMembersPage |
 | Enlaces de invitación | ✅ | crear + copiar |
 | Unirse por enlace | ✅ | JoinLinkPage |
 | Abandonar grupo/canal | ✅ | |
@@ -104,7 +104,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Añadir contacto | ✅ | importContacts + addContact |
 | Eliminar contacto | ✅ | |
 | Buscar contactos | ✅ | |
-| Sincronizar agenda del teléfono | ⬜ | QtContacts disponible en Sailfish |
+| Sincronizar agenda del teléfono | ✅ | QtContacts + importContacts/addContact |
 | Bloquear/desbloquear usuarios | ✅ | |
 
 ## Búsqueda
@@ -114,7 +114,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Usuarios/canales públicos (@usuario, t.me) | ✅ | searchPublicChat |
 | Mensajes globales | ✅ | searchMessages |
 | Mensajes dentro de un chat | ✅ | Búsqueda en ChatPage + salto al mensaje |
-| Filtros (fotos, vídeos, enlaces…) | ⬜ | TDLib filters |
+| Filtros (fotos, vídeos, enlaces…) | ✅ | ComboBox de filtros en búsqueda de chat |
 
 ## Perfil y ajustes
 | Funcionalidad | Estado | Notas |
@@ -126,11 +126,11 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Sesiones/dispositivos activos | ✅ | terminar sesiones |
 | 2FA (cambiar contraseña) | ✅ | |
 | Datos y almacenamiento | ✅ | estadísticas + optimizar |
-| Privacidad (reglas granulares) | 🔶 | página informativa; editor de reglas ⬜ |
-| Idioma | 🔶 | backend setLanguage; UI ⬜ |
+| Privacidad (reglas granulares) | ✅ | Editor de 8 ajustes (todos/contactos/nadie) |
+| Idioma | ✅ | ComboBox de idiomas (language_pack_id) |
 | Tema claro/oscuro | ✅ | ambience Sailfish automático |
 | Fondo de chat personalizado | ⬜ | |
-| Ajustes de API (api_id/hash) | 🔶 | settings.ini; UI ⬜ |
+| Ajustes de API (api_id/hash) | ✅ | ApiSettingsPage |
 
 ## Sistema
 | Funcionalidad | Estado | Notas |
@@ -146,8 +146,9 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 |---|---|---|
 | Comandos de bot (pulsar para enviar) | ✅ | |
 | Teclados de bot (reply markup) | ✅ | reply keyboard + inline keyboards (URL, callback, copiar, usuario) |
-| Bots inline | ⬜ | |
-| Deep links (t.me) | 🔶 | unirse por enlace ✅; start params ⬜ |
-| Historias (stories) | ⬜ | |
+| Bots inline | ✅ | @bot consulta → panel de resultados → envío |
+| Deep links (t.me) | ✅ | Invitaciones, chats públicos y enlaces a mensajes (getMessageLinkInfo) |
+| Historias (stories) | ✅ | Tray, visor, publicar (foto), borrar |
 | Premium/regalos/boosts | ⬜ | |
 | Mensajes guardados | ✅ | |
+| Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje |

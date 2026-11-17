@@ -41,11 +41,13 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_searchUsers(this)
     , m_searchChats(this)
     , m_searchMessages(this)
+    , m_scheduledMessages(this)
     , m_folderFilter(0)
     , m_currentChatId(0)
     , m_loadingHistory(false)
     , m_hasMoreHistory(true)
     , m_replyToId(0)
+    , m_pinnedMessageId(0)
     , m_totalUnread(0)
     , m_totalUnreadMuted(0)
     , m_chatsLoaded(false)
@@ -792,6 +794,8 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
             m_messages_cache.insert(msgId, msg);
             m_messages.messageChanged(msgId);
         }
+        if (u.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
+            loadPinnedMessage();
     } else if (type == QLatin1String("updateFile")) {
         processFile(u.value(QStringLiteral("file")).toObject());
     } else if (type == QLatin1String("updateUnreadChatCount")) {
@@ -1133,6 +1137,7 @@ void TelegramClient::openChat(qint64 chatId)
 
     ensureChat(chatId);
     loadHistory(0);
+    loadPinnedMessage();
     updateCurrentChatStatus();
 }
 
@@ -1788,6 +1793,113 @@ void TelegramClient::sendVoice(const QString &path, int duration, const QString 
     });
 }
 
+void TelegramClient::sendVideoNote(const QString &path, int duration)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject content;
+    content.insert(QStringLiteral("@type"), QStringLiteral("inputMessageVideoNote"));
+    content.insert(QStringLiteral("video_note"), QJsonObject{
+        {QStringLiteral("@type"), QStringLiteral("inputVideoNote")},
+        {QStringLiteral("video_note"), inputFile(path)},
+        {QStringLiteral("duration"), duration},
+        {QStringLiteral("length"), 0}});
+    QJsonObject req = makeRequest(QStringLiteral("sendMessage"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("options"), sendOptions());
+    req.insert(QStringLiteral("input_message_content"), content);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("message")) {
+            processMessage(resp, true);
+            if (resp.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
+                m_messages.addNewMessage(resp.value(QStringLiteral("id")).toVariant().toLongLong());
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("sendVideoNote"), resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
+void TelegramClient::loadPinnedMessage()
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("getChatPinnedMessage"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    const qint64 requestedChat = m_currentChatId;
+    sendRequest(req, [this, requestedChat](const QJsonObject &resp) {
+        if (requestedChat != m_currentChatId)
+            return;
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("message")) {
+            processMessage(resp, false);
+            m_pinnedMessageId = resp.value(QStringLiteral("id")).toVariant().toLongLong();
+            m_pinnedMessageText = plainMessageText(resp);
+        } else {
+            m_pinnedMessageId = 0;
+            m_pinnedMessageText.clear();
+        }
+        emit pinnedMessageChanged();
+    });
+}
+
+void TelegramClient::openMessageLink(const QString &url)
+{
+    QJsonObject req = makeRequest(QStringLiteral("getMessageLinkInfo"));
+    req.insert(QStringLiteral("url"), url);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("messageLinkInfo")) {
+            if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+                emit operationFailed(QStringLiteral("link"), resp.value(QStringLiteral("message")).toString());
+            return;
+        }
+        const qint64 chatId = resp.value(QStringLiteral("chat_id")).toVariant().toLongLong();
+        const QJsonObject msg = resp.value(QStringLiteral("message")).toObject();
+        const qint64 msgId = msg.isEmpty() ? 0 : msg.value(QStringLiteral("id")).toVariant().toLongLong();
+        if (!msg.isEmpty())
+            processMessage(msg, false);
+        ensureChat(chatId);
+        emit chatOpenedFromLink(chatId, msgId);
+    });
+}
+
+void TelegramClient::importPhoneContacts(const QVariantList &contacts)
+{
+    QJsonArray imported;
+    for (const QVariant &v : contacts) {
+        const QVariantMap c = v.toMap();
+        imported.append(QJsonObject{
+            {QStringLiteral("phone_number"), c.value(QStringLiteral("phone")).toString()},
+            {QStringLiteral("first_name"), c.value(QStringLiteral("firstName")).toString()},
+            {QStringLiteral("last_name"), c.value(QStringLiteral("lastName")).toString()}});
+    }
+    QJsonObject req = makeRequest(QStringLiteral("importContacts"));
+    req.insert(QStringLiteral("contacts"), imported);
+    sendRequest(req, [this, contacts](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("importedContacts")) {
+            const QJsonArray ids = resp.value(QStringLiteral("user_ids")).toArray();
+            int added = 0;
+            for (int i = 0; i < ids.size() && i < contacts.size(); ++i) {
+                const qint64 userId = ids.at(i).toVariant().toLongLong();
+                if (userId <= 0)
+                    continue;
+                const QVariantMap c = contacts.at(i).toMap();
+                QJsonObject addReq = makeRequest(QStringLiteral("addContact"));
+                addReq.insert(QStringLiteral("user_id"), userId);
+                addReq.insert(QStringLiteral("contact"), QJsonObject{
+                    {QStringLiteral("phone_number"), c.value(QStringLiteral("phone")).toString()},
+                    {QStringLiteral("first_name"), c.value(QStringLiteral("firstName")).toString()},
+                    {QStringLiteral("last_name"), c.value(QStringLiteral("lastName")).toString()}});
+                addReq.insert(QStringLiteral("share_phone_number"), false);
+                sendRequest(addReq);
+                ++added;
+            }
+            loadContacts();
+            emit contactsImported(added);
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("importContacts"), resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
 void TelegramClient::sendAnimation(const QString &path, const QString &caption)
 {
     if (!m_currentChatId)
@@ -1921,6 +2033,212 @@ void TelegramClient::sendPoll(const QString &question, const QVariantList &optio
         } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
             emit operationFailed(QStringLiteral("sendPoll"), resp.value(QStringLiteral("message")).toString());
         }
+    });
+}
+
+void TelegramClient::sendAlbum(const QVariantList &paths, const QString &caption)
+{
+    if (!m_currentChatId || paths.isEmpty())
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("sendMessageAlbum"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("options"), sendOptions());
+    QJsonArray contents;
+    for (int i = 0; i < paths.size(); ++i) {
+        QJsonObject content;
+        content.insert(QStringLiteral("@type"), QStringLiteral("inputMessagePhoto"));
+        content.insert(QStringLiteral("photo"), QJsonObject{
+            {QStringLiteral("@type"), QStringLiteral("inputPhoto")},
+            {QStringLiteral("photo"), inputFile(paths.at(i).toString())}});
+        content.insert(QStringLiteral("caption"), QJsonObject{{QStringLiteral("text"), i == 0 ? caption : QString()}});
+        contents.append(content);
+    }
+    req.insert(QStringLiteral("input_message_contents"), contents);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("messages")) {
+            const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
+            for (const QJsonValue &v : msgs) {
+                const QJsonObject m = v.toObject();
+                processMessage(m, true);
+                if (m.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
+                    m_messages.addNewMessage(m.value(QStringLiteral("id")).toVariant().toLongLong());
+            }
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("sendAlbum"), resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
+void TelegramClient::loadScheduledMessages()
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("getChatScheduledMessages"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("messages"))
+            return;
+        const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
+        QVector<qint64> ids;
+        for (const QJsonValue &v : msgs) {
+            const QJsonObject m = v.toObject();
+            processMessage(m, false);
+            ids.append(m.value(QStringLiteral("id")).toVariant().toLongLong());
+        }
+        m_scheduledMessages.setMessages(ids);
+        emit scheduledMessagesLoaded();
+    });
+}
+
+void TelegramClient::sendScheduledNow(qint64 messageId)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("editMessageSchedulingState"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("message_id"), messageId);
+    req.insert(QStringLiteral("scheduling_state"), QJsonValue::Null);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok"))
+            loadScheduledMessages();
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("scheduled"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::getPrivacySetting(const QString &setting)
+{
+    QJsonObject req = makeRequest(QStringLiteral("getUserPrivacySettingRules"));
+    req.insert(QStringLiteral("setting"), QJsonObject{{QStringLiteral("@type"), setting}});
+    sendRequest(req, [this, setting](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("userPrivacySettingRules"))
+            return;
+        const QJsonArray rules = resp.value(QStringLiteral("rules")).toArray();
+        int level = 0; // 0 everyone, 1 contacts, 2 nobody
+        if (!rules.isEmpty()) {
+            const QString rt = rules.first().toObject().value(QStringLiteral("@type")).toString();
+            if (rt == QLatin1String("userPrivacySettingRuleAllowContacts"))
+                level = 1;
+            else if (rt == QLatin1String("userPrivacySettingRuleRestrictAll"))
+                level = 2;
+        }
+        emit privacySettingReady(setting, level);
+    });
+}
+
+void TelegramClient::setPrivacySetting(const QString &setting, int level)
+{
+    QString ruleType = QStringLiteral("userPrivacySettingRuleAllowAll");
+    if (level == 1) ruleType = QStringLiteral("userPrivacySettingRuleAllowContacts");
+    else if (level == 2) ruleType = QStringLiteral("userPrivacySettingRuleRestrictAll");
+    QJsonObject req = makeRequest(QStringLiteral("setUserPrivacySettingRules"));
+    req.insert(QStringLiteral("setting"), QJsonObject{{QStringLiteral("@type"), setting}});
+    req.insert(QStringLiteral("rules"), QJsonObject{
+        {QStringLiteral("rules"), QJsonArray{QJsonObject{{QStringLiteral("@type"), ruleType}}}}});
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("privacy"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::searchInlineResults(const QString &botUsername, const QString &query)
+{
+    QString name = botUsername;
+    if (name.startsWith(QLatin1Char('@')))
+        name = name.mid(1);
+    QJsonObject chatReq = makeRequest(QStringLiteral("searchPublicChat"));
+    chatReq.insert(QStringLiteral("username"), name);
+    sendRequest(chatReq, [this, query](const QJsonObject &chatResp) {
+        if (chatResp.value(QStringLiteral("@type")).toString() != QLatin1String("chat"))
+            return;
+        const QJsonObject type = chatResp.value(QStringLiteral("type")).toObject();
+        if (type.value(QStringLiteral("@type")).toString() != QLatin1String("chatTypePrivate"))
+            return;
+        const qint64 botId = type.value(QStringLiteral("user_id")).toVariant().toLongLong();
+        QJsonObject req = makeRequest(QStringLiteral("getInlineQueryResults"));
+        req.insert(QStringLiteral("bot_user_id"), botId);
+        req.insert(QStringLiteral("chat_id"), m_currentChatId);
+        req.insert(QStringLiteral("query"), query);
+        req.insert(QStringLiteral("offset"), QString());
+        sendRequest(req, [this](const QJsonObject &resp) {
+            if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("inlineQueryResults"))
+                return;
+            const QString queryId = resp.value(QStringLiteral("inline_query_id")).toString();
+            const QJsonArray results = resp.value(QStringLiteral("results")).toArray();
+            QVariantList list;
+            for (const QJsonValue &v : results) {
+                const QJsonObject r = v.toObject();
+                QVariantMap e;
+                e.insert(QStringLiteral("id"), r.value(QStringLiteral("id")).toString());
+                e.insert(QStringLiteral("type"), r.value(QStringLiteral("@type")).toString());
+                e.insert(QStringLiteral("title"), r.value(QStringLiteral("title")).toString());
+                e.insert(QStringLiteral("description"), r.value(QStringLiteral("description")).toString());
+                int fid = r.value(QStringLiteral("thumbnail")).toObject().value(QStringLiteral("file")).toObject().value(QStringLiteral("id")).toInt();
+                if (!fid) {
+                    const QJsonArray sizes = r.value(QStringLiteral("photo")).toObject().value(QStringLiteral("sizes")).toArray();
+                    if (!sizes.isEmpty())
+                        fid = sizes.first().toObject().value(QStringLiteral("photo")).toObject().value(QStringLiteral("id")).toInt();
+                }
+                if (fid) {
+                    ensureFileDownloaded(fid, 2);
+                    e.insert(QStringLiteral("thumbPath"), filePath(fid));
+                } else {
+                    e.insert(QStringLiteral("thumbPath"), QString());
+                }
+                list.append(e);
+            }
+            emit inlineResultsReady(queryId, list);
+        });
+    });
+}
+
+void TelegramClient::sendInlineResult(const QString &queryId, const QString &resultId)
+{
+    if (!m_currentChatId)
+        return;
+    QJsonObject req = makeRequest(QStringLiteral("sendInlineQueryResultMessage"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("options"), sendOptions());
+    req.insert(QStringLiteral("query_id"), queryId);
+    req.insert(QStringLiteral("result_id"), resultId);
+    req.insert(QStringLiteral("hide_via_bot"), false);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("message")) {
+            processMessage(resp, true);
+            if (resp.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
+                m_messages.addNewMessage(resp.value(QStringLiteral("id")).toVariant().toLongLong());
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("inline"), resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
+void TelegramClient::submitEmail(const QString &email)
+{
+    clearError();
+    QJsonObject req = makeRequest(QStringLiteral("setAuthenticationEmailAddress"));
+    req.insert(QStringLiteral("email_address"), email);
+    sendRequest(req);
+}
+
+void TelegramClient::submitEmailCode(const QString &code)
+{
+    clearError();
+    QJsonObject req = makeRequest(QStringLiteral("checkAuthenticationEmailCode"));
+    req.insert(QStringLiteral("code"), QJsonObject{
+        {QStringLiteral("@type"), QStringLiteral("emailAddressAuthenticationCode")},
+        {QStringLiteral("code"), code}});
+    sendRequest(req);
+}
+
+void TelegramClient::deleteAccount(const QString &reason, const QString &password)
+{
+    QJsonObject req = makeRequest(QStringLiteral("deleteAccount"));
+    req.insert(QStringLiteral("reason"), reason);
+    req.insert(QStringLiteral("password"), password);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("deleteAccount"), resp.value(QStringLiteral("message")).toString());
     });
 }
 
@@ -2138,9 +2456,14 @@ void TelegramClient::search(const QString &query)
 
 void TelegramClient::searchInChat(const QString &query)
 {
+    searchInChatFiltered(query, QStringLiteral("searchMessagesFilterEmpty"));
+}
+
+void TelegramClient::searchInChatFiltered(const QString &query, const QString &filter)
+{
     if (!m_currentChatId)
         return;
-    if (query.trimmed().isEmpty()) {
+    if (query.trimmed().isEmpty() && filter == QLatin1String("searchMessagesFilterEmpty")) {
         m_searchMessages.clear();
         return;
     }
@@ -2150,7 +2473,7 @@ void TelegramClient::searchInChat(const QString &query)
     req.insert(QStringLiteral("from_message_id"), 0);
     req.insert(QStringLiteral("offset"), 0);
     req.insert(QStringLiteral("limit"), 50);
-    req.insert(QStringLiteral("filter"), QJsonObject{{QStringLiteral("@type"), QStringLiteral("searchMessagesFilterEmpty")}});
+    req.insert(QStringLiteral("filter"), QJsonObject{{QStringLiteral("@type"), filter}});
     sendRequest(req, [this](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("foundChatMessages")) {
             const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
@@ -2512,6 +2835,27 @@ QString TelegramClient::optionString(const QString &name)
 {
     const QJsonObject v = m_options.value(name);
     return v.value(QStringLiteral("value")).toString();
+}
+
+void TelegramClient::setLocalApiCredentials(const QString &apiId, const QString &apiHash)
+{
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    s.setValue(QStringLiteral("api_id"), apiId.toInt());
+    s.setValue(QStringLiteral("api_hash"), apiHash);
+    s.sync();
+    emit operationOk(QStringLiteral("apiCredentials"));
+}
+
+QString TelegramClient::localApiId() const
+{
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    return QString::number(s.value(QStringLiteral("api_id"), kDefaultApiId).toInt());
+}
+
+QString TelegramClient::localApiHash() const
+{
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    return s.value(QStringLiteral("api_hash"), QString::fromLatin1(kDefaultApiHash)).toString();
 }
 
 void TelegramClient::setLanguage(const QString &languageCode)

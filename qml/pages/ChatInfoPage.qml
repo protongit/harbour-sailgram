@@ -111,6 +111,28 @@ Page {
                         if (modelData.userId > 0)
                             pageStack.push(Qt.resolvedUrl("ProfilePage.qml"), { userId: modelData.userId })
                     }
+                    menu: ContextMenu {
+                        MenuItem {
+                            text: "Hacer administrador"
+                            visible: modelData.status !== "chatMemberStatusCreator" && modelData.status !== "chatMemberStatusAdministrator"
+                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "admin")
+                        }
+                        MenuItem {
+                            text: "Quitar admin"
+                            visible: modelData.status === "chatMemberStatusAdministrator"
+                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "member")
+                        }
+                        MenuItem {
+                            text: "Expulsar del grupo"
+                            visible: modelData.status !== "chatMemberStatusCreator"
+                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "left")
+                        }
+                        MenuItem {
+                            text: "Banear"
+                            visible: modelData.status !== "chatMemberStatusCreator"
+                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "banned")
+                        }
+                    }
                     Row {
                         x: Theme.horizontalPageMargin
                         width: parent.width - 2 * x
@@ -146,6 +168,14 @@ Page {
             }
 
             SectionHeader { text: "Acciones" }
+            MenuItem {
+                text: "Añadir miembros"
+                onClicked: pageStack.push(Qt.resolvedUrl("AddMembersPage.qml"), { chatId: chatInfoPage.chatId })
+            }
+            MenuItem {
+                text: "Mensajes programados"
+                onClicked: pageStack.push(Qt.resolvedUrl("ScheduledMessagesPage.qml"))
+            }
             MenuItem {
                 text: "Silenciar / activar notificaciones"
                 onClicked: tg.toggleMuteChat(chatId)

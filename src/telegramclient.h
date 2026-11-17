@@ -44,6 +44,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(UserListModel* searchUsers READ searchUsers CONSTANT)
     Q_PROPERTY(ChatListModel* searchChats READ searchChats CONSTANT)
     Q_PROPERTY(MessageListModel* searchMessages READ searchMessages CONSTANT)
+    Q_PROPERTY(MessageListModel* scheduledMessages READ scheduledMessages CONSTANT)
 
     // Current chat
     Q_PROPERTY(qint64 currentChatId READ currentChatId NOTIFY currentChatChanged)
@@ -57,6 +58,8 @@ class TelegramClient : public QObject
     Q_PROPERTY(bool loadingHistory READ loadingHistory NOTIFY loadingHistoryChanged)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY hasMoreHistoryChanged)
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
+    Q_PROPERTY(qint64 pinnedMessageId READ pinnedMessageId NOTIFY pinnedMessageChanged)
+    Q_PROPERTY(QString pinnedMessageText READ pinnedMessageText NOTIFY pinnedMessageChanged)
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
     Q_PROPERTY(QVariantList chatFolders READ chatFolders NOTIFY chatFoldersChanged)
@@ -95,6 +98,7 @@ public:
     UserListModel *searchUsers() { return &m_searchUsers; }
     ChatListModel *searchChats() { return &m_searchChats; }
     MessageListModel *searchMessages() { return &m_searchMessages; }
+    MessageListModel *scheduledMessages() { return &m_scheduledMessages; }
     qint64 currentChatId() const { return m_currentChatId; }
     QString currentChatTitle() const;
     QString currentChatType() const;
@@ -106,6 +110,8 @@ public:
     bool loadingHistory() const { return m_loadingHistory; }
     bool hasMoreHistory() const { return m_hasMoreHistory; }
     QString currentChatDraft() const;
+    qint64 pinnedMessageId() const { return m_pinnedMessageId; }
+    QString pinnedMessageText() const { return m_pinnedMessageText; }
     qint64 currentChatReplyTo() const { return m_replyToId; }
     QString typingText() const { return m_typingText; }
     QVariantList botKeyboard() const { return m_botKeyboard; }
@@ -168,11 +174,25 @@ public:
     Q_INVOKABLE void sendDocument(const QString &path, const QString &caption);
     Q_INVOKABLE void sendAudio(const QString &path, const QString &caption);
     Q_INVOKABLE void sendVoice(const QString &path, int duration, const QString &waveform);
+    Q_INVOKABLE void sendVideoNote(const QString &path, int duration);
+    Q_INVOKABLE void loadPinnedMessage();
+    Q_INVOKABLE void openMessageLink(const QString &url);
+    Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
     Q_INVOKABLE void sendSticker(const QString &fileIdOrPath);
     Q_INVOKABLE void sendLocation(double lat, double lon);
     Q_INVOKABLE void sendContact(const QString &phone, const QString &firstName, const QString &lastName);
     Q_INVOKABLE void sendPoll(const QString &question, const QVariantList &options, bool anonymous, bool multipleChoice, bool quiz, int correctOption);
+    Q_INVOKABLE void sendAlbum(const QVariantList &paths, const QString &caption);
+    Q_INVOKABLE void loadScheduledMessages();
+    Q_INVOKABLE void sendScheduledNow(qint64 messageId);
+    Q_INVOKABLE void getPrivacySetting(const QString &setting);
+    Q_INVOKABLE void setPrivacySetting(const QString &setting, int level);
+    Q_INVOKABLE void searchInlineResults(const QString &botUsername, const QString &query);
+    Q_INVOKABLE void sendInlineResult(const QString &queryId, const QString &resultId);
+    Q_INVOKABLE void submitEmail(const QString &email);
+    Q_INVOKABLE void submitEmailCode(const QString &code);
+    Q_INVOKABLE void deleteAccount(const QString &reason, const QString &password);
     Q_INVOKABLE void editMessageText(qint64 messageId, const QString &text);
     Q_INVOKABLE void deleteMessages(const QVariantList &messageIds, bool revoke);
     Q_INVOKABLE void forwardMessages(qint64 fromChatId, const QVariantList &messageIds, qint64 toChatId);
@@ -187,6 +207,7 @@ public:
     // ---- search ----
     Q_INVOKABLE void search(const QString &query);
     Q_INVOKABLE void searchInChat(const QString &query);
+    Q_INVOKABLE void searchInChatFiltered(const QString &query, const QString &filter);
     Q_INVOKABLE void jumpToMessage(qint64 messageId);
     Q_INVOKABLE void searchPublicChat(const QString &username);
     Q_INVOKABLE void clearSearch();
@@ -214,6 +235,9 @@ public:
     Q_INVOKABLE void setOptionBool(const QString &name, bool value);
     Q_INVOKABLE void setOptionString(const QString &name, const QString &value);
     Q_INVOKABLE QString optionString(const QString &name);
+    Q_INVOKABLE void setLocalApiCredentials(const QString &apiId, const QString &apiHash);
+    Q_INVOKABLE QString localApiId() const;
+    Q_INVOKABLE QString localApiHash() const;
     Q_INVOKABLE void setLanguage(const QString &languageCode);
     Q_INVOKABLE void setNotificationSettings(qint64 chatId, bool mute, int muteFor);
     Q_INVOKABLE void setScopeNotifications(const QString &scope, bool enabled, int muteFor);
@@ -309,6 +333,12 @@ signals:
     void storiesChanged();
     void storiesReady(qint64 chatId, const QVariantList &storyList);
     void storyPosted();
+    void privacySettingReady(const QString &setting, int level);
+    void inlineResultsReady(const QString &queryId, const QVariantList &results);
+    void scheduledMessagesLoaded();
+    void pinnedMessageChanged();
+    void chatOpenedFromLink(qint64 chatId, qint64 messageId);
+    void contactsImported(int count);
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -398,6 +428,7 @@ private:
     UserListModel m_searchUsers;
     ChatListModel m_searchChats;
     MessageListModel m_searchMessages;
+    MessageListModel m_scheduledMessages;
     QVector<qint64> m_contactIds;
     int m_folderFilter; // 0 = all, else chat folder id
 
@@ -405,6 +436,8 @@ private:
     bool m_loadingHistory;
     bool m_hasMoreHistory;
     qint64 m_replyToId;
+    qint64 m_pinnedMessageId;
+    QString m_pinnedMessageText;
     QString m_typingText;
     QVariantList m_botKeyboard;
     QString m_botKeyboardPlaceholder;

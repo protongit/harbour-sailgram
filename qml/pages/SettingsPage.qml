@@ -59,6 +59,10 @@ Page {
 
             SectionHeader { text: "Cuenta" }
             MenuItem {
+                text: "Cambiar número de teléfono"
+                onClicked: pageStack.push(Qt.resolvedUrl("ChangePhonePage.qml"))
+            }
+            MenuItem {
                 text: "Privacidad y seguridad"
                 onClicked: pageStack.push(Qt.resolvedUrl("PrivacyPage.qml"))
             }
@@ -69,6 +73,10 @@ Page {
             MenuItem {
                 text: "Datos y almacenamiento"
                 onClicked: pageStack.push(Qt.resolvedUrl("StoragePage.qml"))
+            }
+            MenuItem {
+                text: "Credenciales API"
+                onClicked: pageStack.push(Qt.resolvedUrl("ApiSettingsPage.qml"))
             }
 
             SectionHeader { text: "Notificaciones" }
@@ -92,6 +100,31 @@ Page {
             }
 
             SectionHeader { text: "Aplicación" }
+            ComboBox {
+                id: languageBox
+                width: parent.width
+                label: "Idioma de Telegram"
+                Component.onCompleted: {
+                    var cur = tg.optionString("language_pack_id")
+                    var codes = ["es", "en", "de", "fr", "it", "pt", "ru"]
+                    var idx = codes.indexOf(cur)
+                    currentIndex = idx >= 0 ? idx : 0
+                }
+                menu: ContextMenu {
+                    MenuItem { text: "Español" }
+                    MenuItem { text: "English" }
+                    MenuItem { text: "Deutsch" }
+                    MenuItem { text: "Français" }
+                    MenuItem { text: "Italiano" }
+                    MenuItem { text: "Português" }
+                    MenuItem { text: "Русский" }
+                }
+                onCurrentIndexChanged: {
+                    var codes = ["es", "en", "de", "fr", "it", "pt", "ru"]
+                    if (currentIndex >= 0 && currentIndex < codes.length)
+                        tg.setLanguage(codes[currentIndex])
+                }
+            }
             MenuItem {
                 text: "Stickers"
                 onClicked: pageStack.push(Qt.resolvedUrl("StickersPage.qml"))

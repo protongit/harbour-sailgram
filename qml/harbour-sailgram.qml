@@ -20,6 +20,10 @@ ApplicationWindow {
             target = "pages/AuthPhonePage.qml"
         else if (st === "waitCode")
             target = "pages/AuthCodePage.qml"
+        else if (st === "waitEmailAddress")
+            target = "pages/AuthEmailPage.qml"
+        else if (st === "waitEmailCode")
+            target = "pages/AuthEmailCodePage.qml"
         else if (st === "waitPassword")
             target = "pages/AuthPasswordPage.qml"
         else if (st === "waitRegistration")
@@ -39,6 +43,28 @@ ApplicationWindow {
 
     Timer { id: startTimer; interval: 0; onTriggered: tg.start() }
     Timer { id: navTimer; interval: 0; onTriggered: app.navigate() }
+    Timer {
+        id: linkJumpTimer
+        interval: 800
+        property real pendingChat: 0
+        property real pendingMessage: 0
+        onTriggered: {
+            tg.jumpToMessage(pendingMessage)
+            linkJumpPosition.restart()
+        }
+    }
+    Timer {
+        id: linkJumpPosition
+        interval: 500
+        onTriggered: {
+            var page = pageStack.currentPage
+            if (page && page.objectName === "ChatPage" && page.messageList) {
+                var row = tg.messages.rowOf(linkJumpTimer.pendingMessage)
+                if (row >= 0)
+                    page.messageList.positionViewAtIndex(row, ListView.Center)
+            }
+        }
+    }
 
     Component.onCompleted: startTimer.start()
 
@@ -63,6 +89,14 @@ ApplicationWindow {
         }
         onChatJoined: {
             pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
+        }
+        onChatOpenedFromLink: {
+            pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: chatId })
+            if (messageId !== 0) {
+                linkJumpTimer.pendingChat = chatId
+                linkJumpTimer.pendingMessage = messageId
+                linkJumpTimer.restart()
+            }
         }
         onOperationFailed: {
             errorBanner.show(op + ": " + error)

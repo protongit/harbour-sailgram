@@ -2,9 +2,12 @@
 #include <QCommandLineParser>
 #include <QStandardPaths>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QTextStream>
 #include <QDateTime>
+#include <QQmlComponent>
+#include <QQmlError>
 
 #include <sailfishapp.h>
 
@@ -45,6 +48,31 @@ int main(int argc, char *argv[])
             QCoreApplication app(argc, argv);
             TelegramClient client;
             return client.runSelfTest();
+        }
+        if (qstrcmp(argv[i], "--qmlcheck") == 0) {
+            // Compile every QML file without instantiating or showing anything.
+            QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));
+            QQuickView view;
+            TelegramClient client;
+            view.rootContext()->setContextProperty(QStringLiteral("tg"), &client);
+            view.engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
+            const QString qmlRoot = SailfishApp::pathTo(QStringLiteral("qml")).toLocalFile();
+            QDirIterator it(qmlRoot, QStringList() << QStringLiteral("*.qml"),
+                            QDir::Files, QDirIterator::Subdirectories);
+            int total = 0, errors = 0;
+            while (it.hasNext()) {
+                const QString path = it.next();
+                QQmlComponent comp(view.engine(), QUrl::fromLocalFile(path));
+                ++total;
+                if (comp.isError()) {
+                    ++errors;
+                    fprintf(stderr, "[qmlcheck] FAIL %s\n", qPrintable(path));
+                    for (const QQmlError &e : comp.errors())
+                        fprintf(stderr, "    %s\n", qPrintable(e.toString()));
+                }
+            }
+            fprintf(stderr, "[qmlcheck] %d files, %d errors\n", total, errors);
+            return errors ? 1 : 0;
         }
     }
 

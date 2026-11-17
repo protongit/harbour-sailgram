@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import QtContacts 5.0
 import "../components"
 
 Page {
@@ -7,6 +8,44 @@ Page {
     allowedOrientations: defaultAllowedOrientations
 
     property bool shareMode: false
+    property string syncStatus: ""
+
+    ContactModel {
+        id: phoneBook
+    }
+
+    Connections {
+        target: tg
+        onContactsImported: syncStatus = count + " contactos de Telegram añadidos desde la agenda"
+    }
+
+    function syncPhoneBook() {
+        var list = []
+        var seen = {}
+        var contacts = phoneBook.contacts
+        for (var i = 0; i < contacts.length; ++i) {
+            var c = contacts[i]
+            var phones = c.phoneNumbers || []
+            for (var j = 0; j < phones.length; ++j) {
+                var num = (phones[j].number || "").replace(/[\s\-()]/g, "")
+                if (num.length < 6 || seen[num])
+                    continue
+                seen[num] = true
+                var name = c.name || {}
+                list.push({
+                    phone: num,
+                    firstName: name.firstName || c.displayLabel || num,
+                    lastName: name.lastName || ""
+                })
+            }
+        }
+        if (list.length === 0) {
+            syncStatus = "No hay números en la agenda del teléfono"
+            return
+        }
+        syncStatus = "Importando " + list.length + " números…"
+        tg.importPhoneContacts(list)
+    }
 
     SilicaListView {
         id: contactsView
@@ -24,9 +63,22 @@ Page {
                 EnterKey.iconSource: "image://theme/icon-m-search"
                 EnterKey.onClicked: tg.search(text)
             }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                visible: syncStatus !== ""
+                text: syncStatus
+                wrapMode: Text.Wrap
+                color: Theme.highlightColor
+                font.pixelSize: Theme.fontSizeExtraSmall
+            }
         }
 
         PullDownMenu {
+            MenuItem {
+                text: "Sincronizar agenda del teléfono"
+                onClicked: syncPhoneBook()
+            }
             MenuItem {
                 text: "Añadir contacto"
                 onClicked: pageStack.push(Qt.resolvedUrl("AddContactPage.qml"))

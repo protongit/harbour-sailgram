@@ -32,5 +32,13 @@ Dialog {
     }
 
     canAccept: linkField.text.indexOf("t.me") >= 0
-    onAccepted: tg.joinChatByLink(linkField.text.trim())
+    onAccepted: {
+        var link = linkField.text.trim()
+        // Message links (t.me/user/123, t.me/c/123/456) vs invite links.
+        var m = link.match(/t\.me\/(?:c\/\d+\/\d+|[A-Za-z0-9_]+\/\d+)/)
+        if (m)
+            tg.openMessageLink(link)
+        else
+            tg.joinChatByLink(link)
+    }
 }

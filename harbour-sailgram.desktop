@@ -12,4 +12,4 @@ Categories=Network;InstantMessaging;
 [X-Sailjail]
 OrganizationName=org.hensip
 ApplicationName=harbour-sailgram
-Permissions=Internet;SailgramDaemon;
+Permissions=Internet;SailgramDaemon;Camera;Contacts;
