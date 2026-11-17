@@ -28,6 +28,11 @@ Resumen:
 - Ajustes: notificaciones por ámbito, sesiones/dispositivos, 2FA, almacenamiento
 - Notificaciones del sistema (Nemo Notifications), cover con contador de no leídos
 - Temas Sailfish (claro/oscuro automáticos según ambience)
+- **Compartir desde otras apps** (plugin de transfer-engine: texto, imágenes,
+  vídeos, audio, archivos → selector de chat)
+- **Multi-cuenta** con cambio en caliente vía daemon
+- Historias (ver, publicar, borrar), mensajes programados, traducir mensajes,
+  bots inline, encuestas quiz, administración avanzada de grupos, estadísticas
 
 ## Arquitectura
 

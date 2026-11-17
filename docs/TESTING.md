@@ -1,0 +1,111 @@
+# Verificación y pruebas — Sailgram
+
+Dispositivo: Jolla Phone (Sailfish OS 5.2.0.22, aarch64), `defaultuser@192.0.2.1`.
+Target SDK: `SailfishOS-5.1.0.11-aarch64`. TDLib 1.8.70 (commit `03220f6b`).
+
+## 1. Compilación
+
+```
+sfdk -c target=SailfishOS-5.1.0.11-aarch64 build
+→ BUILD=0 (app harbour-sailgram + daemon sailgramd + plugin libsailgramshareplugin.so)
+→ RPMS/harbour-sailgram-0.1.0-1.aarch64.rpm (~10 MB, incluye libtdjson.so.1.8.70)
+```
+
+TDLib se compila con el toolchain cruzado del SDK (`scripts/build-tdlib.sh`),
+se instala en el target y se empaqueta como librería privada de la app.
+
+## 2. QML check (46 archivos)
+
+Modo headless `--qmlcheck` (compila cada QML con QQmlComponent, plataforma
+`minimal`, sin mostrar ventana):
+
+```
+$ harbour-sailgram --qmlcheck
+[qmlcheck] 46 files, 0 errors
+```
+
+## 3. Self-test de conexión (sin cuenta)
+
+`--selftest` arranca TDLib contra el **DC de producción de Telegram**, verifica
+el handshake MTProto, `connectionStateReady`, la API síncrona
+(`getTextEntities`) y la llegada al estado `authorizationStateWaitPhoneNumber`:
+
+```
+[selftest] mode=connection starting TDLib (production DC)
+[selftest] authState=waitParameters
+[selftest] authState=waitPhoneNumber
+[selftest] connectionState=connecting
+[selftest] connectionState=ready
+[selftest] MTProto connection to Telegram OK
+[selftest] getTextEntities OK (1 entities)
+[selftest] PASS: connection + auth flow ready (962 ms)
+exit=0
+```
+
+Nota: las cuentas de prueba `99966XYYYY` del test DC fueron **desactivadas por
+Telegram en enero de 2026** (tdlib/td#3083). Para E2E completo con mensajería:
+
+```
+SAILGRAM_TEST_PHONE=+34... harbour-sailgram --selftest
+# escribir el código recibido en ~/.local/share/org.hensip/harbour-sailgram/selftest-code.txt
+# (o SAILGRAM_BOT_TOKEN=... [SAILGRAM_TEST_CHAT=...] para modo bot)
+```
+
+El modo cuenta real envía, edita y borra un mensaje en Mensajes Guardados y
+verifica el historial vía `getChatHistory`.
+
+## 4. Daemon en segundo plano + D-Bus
+
+```
+$ sailgramd &
+$ dbus-send --session --print-reply --dest=org.hensip.sailgram \
+    /org/hensip/sailgram org.hensip.sailgram.Td.GetStatus
+   string "running auth=waitPhoneNumber conn=ready account=0"
+```
+
+El daemon mantiene TDLib activo con la UI cerrada (notificaciones del sistema
+vía `org.freedesktop.Notifications`). Activación por systemd user + D-Bus
+service (`sailgramd.service`, `org.hensip.sailgram.service`).
+
+## 5. UI conectada al daemon
+
+```
+$ harbour-sailgram &
+app.log:
+  [I] Using Wayland-EGL
+  [I] DBusTdJsonClient: connected to sailgramd
+(proceso vivo, sin errores QML en ejecución)
+```
+
+La UI usa el TDLib del daemon por D-Bus; si el daemon no está disponible,
+arranca TDLib en proceso (fallback verificado en código, `SAILGRAM_LOCAL=1`
+fuerza modo local).
+
+## 6. Plugin de compartir
+
+`libsailgramshareplugin.so` implementa `SharingPluginInterfaceV2`
+(transfer-engine). Dependencias verificadas en el dispositivo:
+
+```
+$ ldd .../plugins/sharing/libsailgramshareplugin.so | grep "not found"
+(vacío) → PLUGIN-DEPS-OK
+```
+
+La QML `SailgramShare.qml` (cargada fuera de proceso por el diálogo de
+compartir de Sailfish) envía el contenido al daemon/UI por D-Bus (`Share`),
+que abre el selector de chat (`ForwardPage` en modo compartir).
+
+## 7. Instalación en el dispositivo (paso manual del usuario)
+
+La instalación del RPM requiere la contraseña de modo desarrollador
+(`devel-su`), que solo el usuario puede introducir:
+
+```bash
+scp RPMS/harbour-sailgram-0.1.0-1.aarch64.rpm defaultuser@192.0.2.1:/home/defaultuser/
+ssh -t defaultuser@192.0.2.1 \
+  'devel-su pkcon install-local -y /home/defaultuser/harbour-sailgram-0.1.0-1.aarch64.rpm'
+```
+
+Tras instalar, abrir Sailgram desde el launcher e iniciar sesión con un número
+real (el código llega a la app oficial de Telegram). Las pruebas 1–6 se
+ejecutaron sin instalar, con el árbol desplegado en `~/sailgram-test/`.
