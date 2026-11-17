@@ -5,33 +5,40 @@ Dialog {
     objectName: "AddContactPage"
     allowedOrientations: defaultAllowedOrientations
 
-    DialogHeader {
-        title: "Añadir contacto"
-        acceptText: "Guardar"
-    }
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: contactColumn.height + Theme.paddingLarge
 
-    Column {
-        width: parent.width
-        spacing: Theme.paddingMedium
+        Column {
+            id: contactColumn
+            width: parent.width
+            spacing: Theme.paddingMedium
 
-        TextField {
-            id: phoneField
-            width: parent.width
-            label: "Número de teléfono"
-            placeholderText: "+34 600 000 000"
-            inputMethodHints: Qt.ImhDialableCharactersOnly
-        }
-        TextField {
-            id: firstNameField
-            width: parent.width
-            label: "Nombre"
-            placeholderText: "Nombre"
-        }
-        TextField {
-            id: lastNameField
-            width: parent.width
-            label: "Apellido"
-            placeholderText: "Apellido (opcional)"
+            DialogHeader {
+                title: "Añadir contacto"
+                acceptText: "Guardar"
+                cancelText: "Cancelar"
+            }
+
+            TextField {
+                id: phoneField
+                width: parent.width
+                label: "Número de teléfono"
+                placeholderText: "+34 600 000 000"
+                inputMethodHints: Qt.ImhDialableCharactersOnly
+            }
+            TextField {
+                id: firstNameField
+                width: parent.width
+                label: "Nombre"
+                placeholderText: "Nombre"
+            }
+            TextField {
+                id: lastNameField
+                width: parent.width
+                label: "Apellido"
+                placeholderText: "Apellido (opcional)"
+            }
         }
     }
 

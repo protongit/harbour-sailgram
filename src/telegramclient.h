@@ -379,6 +379,7 @@ signals:
     void currentTopicChanged();
     void forumTopicsReady(const QVariantList &topicsList);
     void forumTopicCreated(int topicId);
+    void fileReady(int fileId, const QString &path);
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -408,7 +409,7 @@ private slots:
     void onUpdate(const QJsonObject &update);
 
 private:
-    void sendRequest(const QJsonObject &request, std::function<void(const QJsonObject &)> callback = nullptr);
+    void sendRequest(const QJsonObject &request, std::function<void(const QJsonObject &)> callback = nullptr, bool silentError = false);
     QJsonObject makeRequest(const QString &type) const;
     void handleAuthState(const QJsonObject &state);
     void sendTdlibParameters();
@@ -437,6 +438,8 @@ private:
     int m_accountIndex;
     quint64 m_nextExtra;
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
+    QSet<quint64> m_silentExtras;
+    int m_autoFill;
 
     QString m_authState;
     QString m_authInfo;

@@ -15,6 +15,7 @@ Page {
         header: Column {
             width: parent.width
             PageHeader {
+                width: parent.width
                 title: "Sailgram"
                 description: tg.connectionState === "ready" ? "" : "Conectando…"
             }
@@ -48,7 +49,7 @@ Page {
                         folderTabs.currentFolder = 0
                         tg.setChatFolderFilter(0)
                     }
-                    opacity: folderTabs.currentFolder === 0 ? 1.0 : 0.6
+                    opacity: folderTabs.currentFolder === 0 ? 1.0 : 0.55
                 }
                 Repeater {
                     model: tg.chatFolders
@@ -60,7 +61,7 @@ Page {
                             folderTabs.currentFolder = modelData.id
                             tg.setChatFolderFilter(modelData.id)
                         }
-                        opacity: folderTabs.currentFolder === modelData.id ? 1.0 : 0.6
+                        opacity: folderTabs.currentFolder === modelData.id ? 1.0 : 0.55
                     }
                 }
             }
@@ -68,7 +69,7 @@ Page {
             SilicaListView {
                 id: storyTray
                 width: parent.width
-                height: tg.storyChats.length > 0 ? Theme.itemSizeLarge + Theme.paddingMedium : 0
+                height: tg.storyChats.length > 0 ? Theme.itemSizeLarge : 0
                 visible: tg.storyChats.length > 0
                 orientation: ListView.Horizontal
                 model: tg.storyChats
@@ -147,12 +148,9 @@ Page {
 
         delegate: ListItem {
             id: chatItem
-            width: parent.width
+            width: ListView.view ? ListView.view.width : parent.width
             contentHeight: Theme.itemSizeLarge
             menu: contextMenu
-
-            property bool pinned: model.isPinned
-            property int unread: model.unreadCount
 
             function openChat() {
                 pageStack.push(Qt.resolvedUrl("ChatPage.qml"), { chatId: model.chatId })
@@ -160,112 +158,120 @@ Page {
 
             onClicked: openChat()
 
-            Row {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                height: parent.contentHeight
-                spacing: Theme.paddingMedium
+            Avatar {
+                id: avatar
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.horizontalPageMargin
+                anchors.verticalCenter: parent.verticalCenter
+                size: Theme.itemSizeMedium
+                photoPath: model.photoPath
+                initials: model.initials
+                colorIndex: model.avatarColor
+                online: model.isOnline
+            }
 
-                Avatar {
-                    anchors.verticalCenter: parent.verticalCenter
-                    size: Theme.itemSizeMedium
-                    photoPath: model.photoPath
-                    initials: model.initials
-                    colorIndex: model.avatarColor
-                    online: model.isOnline
+            Column {
+                id: textColumn
+                anchors.left: avatar.right
+                anchors.leftMargin: Theme.paddingMedium
+                anchors.right: metaColumn.left
+                anchors.rightMargin: Theme.paddingMedium
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingSmall / 2
+
+                Label {
+                    width: parent.width
+                    text: model.title
+                    truncationMode: TruncationMode.Fade
+                    maximumLineCount: 1
+                    color: chatItem.highlighted ? Theme.highlightColor : Theme.primaryColor
+                    font.pixelSize: Theme.fontSizeMedium
+                    font.bold: model.unreadCount > 0
                 }
 
-                Column {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - Theme.itemSizeMedium - Theme.paddingMedium - metaColumn.width - Theme.paddingMedium
-                    spacing: Theme.paddingSmall / 2
+                Label {
+                    width: parent.width
+                    text: model.draftText !== "" ? "Borrador: " + model.draftText : model.lastMessageText
+                    truncationMode: TruncationMode.Fade
+                    maximumLineCount: 1
+                    color: model.draftText !== "" ? Theme.errorColor
+                         : (chatItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor)
+                    font.pixelSize: Theme.fontSizeSmall
+                    textFormat: Text.PlainText
+                }
+            }
 
-                    Row {
-                        width: parent.width
-                        spacing: Theme.paddingSmall
-                        Label {
-                            width: Math.min(implicitWidth, parent.width - (verifiedIcon.visible ? verifiedIcon.width + parent.spacing : 0) - (muteIcon.visible ? muteIcon.width + parent.spacing : 0))
-                            text: model.title
-                            truncationMode: TruncationMode.Fade
-                            color: chatItem.highlighted ? Theme.highlightColor : Theme.primaryColor
-                            font.pixelSize: Theme.fontSizeMedium
-                            font.bold: model.unreadCount > 0
-                        }
-                        Image {
-                            id: verifiedIcon
-                            visible: model.isVerified
-                            source: "image://theme/icon-s-checkmark"
-                            width: Theme.iconSizeSmall
-                            height: width
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-                        Image {
-                            id: muteIcon
-                            visible: model.isMuted
-                            source: "image://theme/icon-m-speaker-mute"
-                            width: Theme.iconSizeSmall
-                            height: width
-                            anchors.verticalCenter: parent.verticalCenter
-                            opacity: 0.6
-                        }
-                    }
+            Column {
+                id: metaColumn
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.horizontalPageMargin
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingSmall / 2
 
-                    Label {
-                        width: parent.width
-                        text: model.draftText !== "" ? "Borrador: " + model.draftText : model.lastMessageText
-                        truncationMode: TruncationMode.Fade
-                        color: model.draftText !== "" ? Theme.errorColor
-                             : (chatItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor)
-                        font.pixelSize: Theme.fontSizeSmall
-                        textFormat: Text.PlainText
-                    }
+                Label {
+                    id: dateLabel
+                    anchors.right: parent.right
+                    text: tg.formatDate(model.lastMessageDate)
+                    color: chatItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
                 }
 
-                Column {
-                    id: metaColumn
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.max(unreadBadge.width, timeLabel.implicitWidth)
+                Row {
+                    anchors.right: parent.right
                     spacing: Theme.paddingSmall
 
-                    Label {
-                        id: timeLabel
-                        anchors.right: parent.right
-                        text: tg.formatDate(model.lastMessageDate)
-                        color: chatItem.highlighted ? Theme.secondaryHighlightColor : Theme.secondaryColor
-                        font.pixelSize: Theme.fontSizeExtraSmall
+                    Image {
+                        visible: model.isVerified
+                        source: "image://theme/icon-s-checkmark"
+                        width: Theme.fontSizeSmall
+                        height: width
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Image {
+                        visible: model.isMuted
+                        source: "image://theme/icon-m-speaker-mute"
+                        width: Theme.fontSizeSmall
+                        height: width
+                        anchors.verticalCenter: parent.verticalCenter
+                        opacity: 0.6
+                    }
+                    Image {
+                        visible: model.isPinned && model.unreadCount === 0
+                        source: "image://theme/icon-m-pin"
+                        width: Theme.fontSizeSmall
+                        height: width
+                        anchors.verticalCenter: parent.verticalCenter
+                        opacity: 0.6
                     }
 
-                    Row {
-                        anchors.right: parent.right
-                        spacing: Theme.paddingSmall
+                    Rectangle {
+                        id: unreadBadge
+                        visible: model.unreadCount > 0
+                        width: Math.max(Theme.fontSizeSmall, badgeLabel.implicitWidth + Theme.paddingSmall)
+                        height: Theme.fontSizeSmall + Theme.paddingSmall / 2
+                        radius: height / 2
+                        color: model.isMuted ? Theme.secondaryColor : Theme.highlightColor
 
-                        Image {
-                            visible: model.isPinned && model.unreadCount === 0
-                            source: "image://theme/icon-m-pin"
-                            width: Theme.iconSizeSmall
-                            height: width
-                            opacity: 0.6
-                        }
-
-                        Rectangle {
-                            id: unreadBadge
-                            visible: model.unreadCount > 0
-                            width: Math.max(Theme.fontSizeSmall, badgeLabel.implicitWidth + Theme.paddingMedium)
-                            height: Theme.fontSizeSmall + Theme.paddingSmall / 2
-                            radius: height / 2
-                            color: model.isMuted ? Theme.secondaryColor : Theme.highlightColor
-
-                            Label {
-                                id: badgeLabel
-                                anchors.centerIn: parent
-                                text: model.unreadCount > 999 ? "999+" : model.unreadCount
-                                color: Theme.highlightBackgroundColor
-                                font.pixelSize: Theme.fontSizeExtraSmall
-                                font.bold: true
-                            }
+                        Label {
+                            id: badgeLabel
+                            anchors.centerIn: parent
+                            text: model.unreadCount > 999 ? "999+" : model.unreadCount
+                            color: Theme.highlightBackgroundColor
+                            font.pixelSize: Theme.fontSizeExtraSmall
+                            font.bold: true
                         }
                     }
                 }
+            }
+
+            // subtle row separator aligned with the text column
+            Rectangle {
+                anchors.left: avatar.right
+                anchors.leftMargin: Theme.paddingMedium
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.rgba(Theme.secondaryColor, 0.18)
             }
 
             ContextMenu {

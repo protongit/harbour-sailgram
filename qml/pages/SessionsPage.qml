@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     objectName: "SessionsPage"
@@ -20,8 +21,9 @@ Page {
         header: Column {
             width: parent.width
             PageHeader { title: "Dispositivos activos" }
-            MenuItem {
+            NavRow {
                 text: "Terminar todas las demás sesiones"
+                chevron: false
                 onClicked: terminateRemorse.execute("Terminando sesiones", function() {
                     tg.terminateOtherSessions()
                 })

@@ -168,36 +168,43 @@ Page {
             }
 
             SectionHeader { text: "Acciones" }
-            MenuItem {
+            NavRow {
                 text: "Temas del foro"
                 visible: info.isForum === true
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatInfoPage.chatId })
             }
-            MenuItem {
+            NavRow {
                 text: "Administración avanzada"
                 visible: tg.currentChatType !== "private"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("GroupAdminPage.qml"), { chatId: chatInfoPage.chatId })
             }
-            MenuItem {
+            NavRow {
                 text: "Añadir miembros"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("AddMembersPage.qml"), { chatId: chatInfoPage.chatId })
             }
-            MenuItem {
+            NavRow {
                 text: "Mensajes programados"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ScheduledMessagesPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Silenciar / activar notificaciones"
+                chevron: true
                 onClicked: tg.toggleMuteChat(chatId)
             }
-            MenuItem {
+            NavRow {
                 text: "Vaciar historial"
+                chevron: false
                 onClicked: clearRemorse.execute("Vaciando historial", function() {
                     tg.deleteChatHistory(chatId, false)
                 })
             }
-            MenuItem {
+            NavRow {
                 text: "Abandonar " + (info.isChannel ? "canal" : "grupo")
+                chevron: false
                 onClicked: leaveRemorse.execute("Abandonando", function() {
                     tg.leaveChat(chatId)
                     pageStack.pop()

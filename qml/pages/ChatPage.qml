@@ -266,15 +266,13 @@ Page {
         spacing: Theme.paddingSmall / 2
         currentIndex: -1
 
-        property real chatPageRef: chatPage
-
         onAtYEndChanged: {
             if (atYEnd && tg.hasMoreHistory && !tg.loadingHistory && count > 0)
                 tg.loadOlderMessages()
         }
 
         delegate: MessageDelegate {
-            chatPage: chatPage
+            hostPage: chatPage
         }
 
         VerticalScrollDecorator {}
@@ -582,121 +580,112 @@ Page {
     Dialog {
         id: attachMenu
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Adjuntar" }
+        property int pendingAction: 0
 
-        Column {
-            width: parent.width
-            spacing: Theme.paddingSmall
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: attachColumn.height + Theme.paddingLarge
 
-            MenuItem {
-                text: "Foto"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(imagePickerComponent)
+            Column {
+                id: attachColumn
+                width: parent.width
+                spacing: Theme.paddingSmall
+
+                DialogHeader {
+                    title: "Adjuntar"
+                    acceptText: ""
                 }
-            }
-            MenuItem {
-                text: "Álbum (varias fotos)"
-                onClicked: {
-                    attachMenu.accept()
-                    albumPicker.open()
-                }
-            }
-            MenuItem {
-                text: "Vídeo"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(videoPickerComponent)
-                }
-            }
-            MenuItem {
-                text: "Música / audio"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(musicPickerComponent)
-                }
-            }
-            MenuItem {
-                text: "Archivo"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(documentPickerComponent)
-                }
-            }
-            MenuItem {
-                text: "Sticker"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(Qt.resolvedUrl("StickersPage.qml"), { pickMode: true })
-                }
-            }
-            MenuItem {
-                text: "Ubicación"
-                onClicked: {
-                    attachMenu.accept()
-                    positionSource.update()
-                }
-            }
-            MenuItem {
-                text: "Encuesta"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(Qt.resolvedUrl("NewPollPage.qml"))
-                }
-            }
-            MenuItem {
-                text: "Contacto"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true })
-                }
-            }
-            MenuItem {
-                text: "Mensaje de voz"
-                onClicked: {
-                    attachMenu.accept()
-                    voiceDialog.open()
-                }
-            }
-            MenuItem {
-                text: "Vídeomensaje"
-                onClicked: {
-                    attachMenu.accept()
-                    pageStack.push(Qt.resolvedUrl("VideoNotePage.qml"))
-                }
+
+                NavRow { text: "Foto"; chevron: true; onClicked: { attachMenu.pendingAction = 1; attachMenu.accept() } }
+                NavRow { text: "Álbum (varias fotos)"; chevron: true; onClicked: { attachMenu.pendingAction = 2; attachMenu.accept() } }
+                NavRow { text: "Vídeo"; chevron: true; onClicked: { attachMenu.pendingAction = 3; attachMenu.accept() } }
+                NavRow { text: "Música / audio"; chevron: true; onClicked: { attachMenu.pendingAction = 4; attachMenu.accept() } }
+                NavRow { text: "Archivo"; chevron: true; onClicked: { attachMenu.pendingAction = 5; attachMenu.accept() } }
+                NavRow { text: "Sticker"; chevron: true; onClicked: { attachMenu.pendingAction = 6; attachMenu.accept() } }
+                NavRow { text: "Ubicación"; chevron: false; onClicked: { attachMenu.pendingAction = 7; attachMenu.accept() } }
+                NavRow { text: "Encuesta"; chevron: true; onClicked: { attachMenu.pendingAction = 8; attachMenu.accept() } }
+                NavRow { text: "Contacto"; chevron: true; onClicked: { attachMenu.pendingAction = 9; attachMenu.accept() } }
+                NavRow { text: "Mensaje de voz"; chevron: false; onClicked: { attachMenu.pendingAction = 10; attachMenu.accept() } }
+                NavRow { text: "Vídeomensaje"; chevron: true; onClicked: { attachMenu.pendingAction = 11; attachMenu.accept() } }
             }
         }
+
+        onAccepted: attachTimer.restart()
+    }
+
+    Timer {
+        id: attachTimer
+        interval: 250
+        onTriggered: {
+            switch (attachMenu.pendingAction) {
+            case 1: pageStack.push(imagePickerComponent); break
+            case 2: albumPicker.open(); break
+            case 3: pageStack.push(videoPickerComponent); break
+            case 4: pageStack.push(musicPickerComponent); break
+            case 5: pageStack.push(documentPickerComponent); break
+            case 6: pageStack.push(Qt.resolvedUrl("StickersPage.qml"), { pickMode: true }); break
+            case 7: positionSource.update(); break
+            case 8: pageStack.push(Qt.resolvedUrl("NewPollPage.qml")); break
+            case 9: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true }); break
+            case 10: voiceTimer.restart(); break
+            case 11: pageStack.push(Qt.resolvedUrl("VideoNotePage.qml")); break
+            }
+            attachMenu.pendingAction = 0
+        }
+    }
+    Timer {
+        id: voiceTimer
+        interval: 250
+        onTriggered: voiceDialog.open()
     }
 
     // ---- voice recording ----
     Dialog {
         id: voiceDialog
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Mensaje de voz" }
-
         property int seconds: 0
 
-        Column {
-            width: parent.width
-            spacing: Theme.paddingLarge
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: voiceColumn.height + Theme.paddingLarge
 
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: tg.formatDuration(voiceDialog.seconds)
-                font.pixelSize: Theme.fontSizeHuge
-                color: Theme.highlightColor
-            }
+            Column {
+                id: voiceColumn
+                width: parent.width
+                spacing: Theme.paddingLarge
 
-            Button {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: recorder.state === VoiceRecorder.RecordingState ? "Detener y enviar" : "Grabar"
-                onClicked: {
-                    if (recorder.state === VoiceRecorder.RecordingState) {
-                        recorder.stop()
-                    } else {
-                        voiceDialog.seconds = 0
-                        recorder.record()
+                DialogHeader {
+                    title: "Mensaje de voz"
+                    acceptText: ""
+                }
+
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: tg.formatDuration(voiceDialog.seconds)
+                    font.pixelSize: Theme.fontSizeHuge
+                    color: Theme.highlightColor
+                }
+
+                Button {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: recorder.state === VoiceRecorder.RecordingState ? "Detener y enviar" : "Grabar"
+                    onClicked: {
+                        if (recorder.state === VoiceRecorder.RecordingState)
+                            recorder.stop()
+                        else {
+                            voiceDialog.seconds = 0
+                            recorder.record()
+                        }
                     }
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    text: "El audio se envía como nota de voz al detener la grabación."
+                    wrapMode: Text.Wrap
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeSmall
                 }
             }
         }
@@ -821,25 +810,56 @@ Page {
     Dialog {
         id: sendOptionsDialog
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Opciones de envío" }
-        Column {
-            width: parent.width
-            MenuItem {
-                text: "Enviar silenciosamente"
-                onClicked: {
-                    sendOptionsDialog.accept()
-                    tg.sendTextAdvanced(composer.text, true, 0)
-                    composer.text = ""
-                    tg.saveDraft("")
+        property int pendingAction: 0
+
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: sendOptionsColumn.height + Theme.paddingLarge
+
+            Column {
+                id: sendOptionsColumn
+                width: parent.width
+                spacing: Theme.paddingSmall
+
+                DialogHeader {
+                    title: "Opciones de envío"
+                    acceptText: ""
+                }
+
+                NavRow {
+                    text: "Enviar silenciosamente"
+                    chevron: false
+                    onClicked: {
+                        sendOptionsDialog.pendingAction = 1
+                        sendOptionsDialog.accept()
+                    }
+                }
+                NavRow {
+                    text: "Programar envío…"
+                    chevron: true
+                    onClicked: {
+                        sendOptionsDialog.pendingAction = 2
+                        sendOptionsDialog.accept()
+                    }
                 }
             }
-            MenuItem {
-                text: "Programar envío…"
-                onClicked: {
-                    sendOptionsDialog.accept()
-                    scheduleDatePicker.open()
-                }
+        }
+
+        onAccepted: sendOptionsTimer.restart()
+    }
+
+    Timer {
+        id: sendOptionsTimer
+        interval: 250
+        onTriggered: {
+            if (sendOptionsDialog.pendingAction === 1) {
+                tg.sendTextAdvanced(composer.text, true, 0)
+                composer.text = ""
+                tg.saveDraft("")
+            } else if (sendOptionsDialog.pendingAction === 2) {
+                scheduleDatePicker.open()
             }
+            sendOptionsDialog.pendingAction = 0
         }
     }
 
@@ -866,13 +886,26 @@ Page {
         id: callbackAlertDialog
         allowedOrientations: defaultAllowedOrientations
         property string answerText: ""
-        DialogHeader { title: "Respuesta del bot" }
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            text: callbackAlertDialog.answerText
-            wrapMode: Text.Wrap
-            color: Theme.primaryColor
+
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: callbackColumn.height + Theme.paddingLarge
+            Column {
+                id: callbackColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+                DialogHeader {
+                    title: "Respuesta del bot"
+                    acceptText: "Aceptar"
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    text: callbackAlertDialog.answerText
+                    wrapMode: Text.Wrap
+                    color: Theme.primaryColor
+                }
+            }
         }
     }
 
@@ -880,13 +913,26 @@ Page {
         id: translationDialog
         allowedOrientations: defaultAllowedOrientations
         property string translatedText: ""
-        DialogHeader { title: "Traducción" }
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            text: translationDialog.translatedText
-            wrapMode: Text.Wrap
-            color: Theme.primaryColor
+
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: translationColumn.height + Theme.paddingLarge
+            Column {
+                id: translationColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+                DialogHeader {
+                    title: "Traducción"
+                    acceptText: "Aceptar"
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    text: translationDialog.translatedText
+                    wrapMode: Text.Wrap
+                    color: Theme.primaryColor
+                }
+            }
         }
     }
 
@@ -911,109 +957,141 @@ Page {
     Dialog {
         id: actionsDialog
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Mensaje" }
 
-        Column {
-            width: parent.width
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: actionsColumn.height + Theme.paddingLarge
+            Column {
+                id: actionsColumn
+                width: parent.width
+                spacing: Theme.paddingSmall
 
-            MenuItem {
-                text: "Responder"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.replyTo(actionMessageId)
+                DialogHeader {
+                    title: "Mensaje"
+                    acceptText: ""
                 }
-            }
-            MenuItem {
-                visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageText"
-                text: "Editar"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.startEdit(actionMessageId)
+
+                NavRow {
+                    text: "Responder"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        chatPage.replyTo(actionMessageId)
+                    }
                 }
-            }
-            MenuItem {
-                visible: actionText !== ""
-                text: "Copiar texto"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.copyToClipboard(actionText)
+                NavRow {
+                    visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageText"
+                    text: "Editar"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        chatPage.startEdit(actionMessageId)
+                    }
                 }
-            }
-            MenuItem {
-                visible: actionText !== ""
-                text: "Traducir al español"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.translateMessage(actionMessageId, "es")
+                NavRow {
+                    visible: actionText !== ""
+                    text: "Copiar texto"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.copyToClipboard(actionText)
+                    }
                 }
-            }
-            MenuItem {
-                text: "Copiar enlace del mensaje"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.copyMessageLink(actionMessageId)
+                NavRow {
+                    visible: actionText !== ""
+                    text: "Traducir al español"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.translateMessage(actionMessageId, "es")
+                    }
                 }
-            }
-            MenuItem {
-                text: "Reenviar"
-                onClicked: {
-                    actionsDialog.accept()
-                    chatPage.forwardMessage(actionMessageId)
+                NavRow {
+                    text: "Copiar enlace del mensaje"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.copyMessageLink(actionMessageId)
+                    }
                 }
-            }
-            MenuItem {
-                text: "Reaccionar 👍"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.addReaction(actionMessageId, "👍")
+                NavRow {
+                    text: "Reenviar"
+                    chevron: true
+                    onClicked: {
+                        actionsDialog.accept()
+                        chatPage.forwardMessage(actionMessageId)
+                    }
                 }
-            }
-            MenuItem {
-                text: "Reaccionar ❤️"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.addReaction(actionMessageId, "❤️")
+                NavRow {
+                    text: "Reaccionar 👍"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.addReaction(actionMessageId, "👍")
+                    }
                 }
-            }
-            MenuItem {
-                text: actionInfo.is_pinned ? "Desfijar" : "Fijar"
-                onClicked: {
-                    actionsDialog.accept()
-                    tg.pinMessage(actionMessageId, !actionInfo.is_pinned)
+                NavRow {
+                    text: "Reaccionar ❤️"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.addReaction(actionMessageId, "❤️")
+                    }
                 }
-            }
-            MenuItem {
-                text: "Eliminar"
-                onClicked: {
-                    actionsDialog.accept()
-                    deleteDialog.open()
+                NavRow {
+                    text: actionInfo.is_pinned ? "Desfijar" : "Fijar"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.pinMessage(actionMessageId, !actionInfo.is_pinned)
+                    }
+                }
+                NavRow {
+                    text: "Eliminar"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        deleteTimer.restart()
+                    }
                 }
             }
         }
     }
 
+    Timer {
+        id: deleteTimer
+        interval: 250
+        onTriggered: deleteDialog.open()
+    }
+
     Dialog {
         id: deleteDialog
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader {
-            title: "Eliminar mensaje"
-            acceptText: "Eliminar"
-        }
-        Column {
-            width: parent.width
-            spacing: Theme.paddingMedium
-            Label {
-                x: Theme.horizontalPageMargin
-                width: parent.width - 2 * x
-                text: "¿Eliminar este mensaje?"
-                wrapMode: Text.Wrap
-                color: Theme.secondaryColor
-            }
-            TextSwitch {
-                id: revokeSwitch
-                text: "Eliminar para todos"
-                checked: actionIsOut
-                visible: actionIsOut
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: deleteColumn.height + Theme.paddingLarge
+            Column {
+                id: deleteColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+                DialogHeader {
+                    title: "Eliminar mensaje"
+                    acceptText: "Eliminar"
+                    cancelText: "Cancelar"
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    text: "¿Eliminar este mensaje?"
+                    wrapMode: Text.Wrap
+                    color: Theme.secondaryColor
+                }
+                TextSwitch {
+                    id: revokeSwitch
+                    text: "Eliminar para todos"
+                    checked: actionIsOut
+                    visible: actionIsOut
+                }
             }
         }
         onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)

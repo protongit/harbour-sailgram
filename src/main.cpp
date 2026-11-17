@@ -69,6 +69,60 @@ int main(int argc, char *argv[])
             TelegramClient client;
             return client.runSelfTest();
         }
+        if (qstrcmp(argv[i], "--historytest") == 0) {
+            // Verifies the production chat-history path through the daemon:
+            // open the first chat of the list and report the loaded rows.
+            QCoreApplication hApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(120000);
+            bool pass = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(&client, &TelegramClient::authStateChanged, [&]() {
+                qInfo() << "[historytest] authState" << client.authState();
+                if (client.authState() == "ready")
+                    poll->start();
+            });
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.chatList()->rowCount() == 0)
+                    return;
+                const qint64 chatId = client.chatList()->chatIdAt(0);
+                const QString title = client.chatList()->data(client.chatList()->index(0),
+                                                              ChatListModel::TitleRole).toString();
+                poll->stop();
+                qInfo() << "[historytest] opening chat" << chatId << title;
+                QObject::connect(&client, &TelegramClient::loadingHistoryChanged, [&, title]() {
+                    if (client.loadingHistory() || client.messages()->rowCount() <= 5)
+                        return;
+                    const int rows = client.messages()->rowCount();
+                    qInfo() << "[historytest] PASS: loaded" << rows << "messages for" << title;
+                    pass = true;
+                    loop.quit();
+                });
+                QTimer::singleShot(15000, &loop, [&, title]() {
+                    const int rows = client.messages()->rowCount();
+                    if (rows > 1) {
+                        qInfo() << "[historytest] PASS (settle):" << rows << "messages for" << title;
+                        pass = true;
+                    } else {
+                        qInfo() << "[historytest] FAIL: rows" << rows << "for" << title;
+                    }
+                    loop.quit();
+                });
+                client.openChat(chatId);
+            });
+            client.start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[historytest] FAIL";
+            client.closeChat();
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

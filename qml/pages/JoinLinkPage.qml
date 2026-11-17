@@ -5,29 +5,36 @@ Dialog {
     objectName: "JoinLinkPage"
     allowedOrientations: defaultAllowedOrientations
 
-    DialogHeader {
-        title: "Unirse con enlace"
-        acceptText: "Unirse"
-    }
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: linkColumn.height + Theme.paddingLarge
 
-    Column {
-        width: parent.width
-        spacing: Theme.paddingMedium
-
-        TextField {
-            id: linkField
+        Column {
+            id: linkColumn
             width: parent.width
-            label: "Enlace de invitación"
-            placeholderText: "https://t.me/+…"
-            text: tg.clipboardText().indexOf("t.me") >= 0 ? tg.clipboardText() : ""
-        }
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            text: "Pega un enlace de invitación de Telegram (t.me/+… o t.me/joinchat/…)."
-            wrapMode: Text.Wrap
-            color: Theme.secondaryColor
-            font.pixelSize: Theme.fontSizeSmall
+            spacing: Theme.paddingMedium
+
+            DialogHeader {
+                title: "Unirse con enlace"
+                acceptText: "Abrir"
+                cancelText: "Cancelar"
+            }
+
+            TextField {
+                id: linkField
+                width: parent.width
+                label: "Enlace de Telegram"
+                placeholderText: "https://t.me/+…"
+                text: tg.clipboardText().indexOf("t.me") >= 0 ? tg.clipboardText() : ""
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "Acepta invitaciones (t.me/+…), chats públicos (t.me/nombre) y enlaces a mensajes concretos (t.me/nombre/123)."
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
         }
     }
 

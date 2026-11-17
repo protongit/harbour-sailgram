@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     id: topicsPage
@@ -28,8 +29,9 @@ Page {
         header: Column {
             width: parent.width
             PageHeader { title: "Temas del foro" }
-            MenuItem {
+            NavRow {
                 text: "Crear tema"
+                chevron: true
                 onClicked: createTopicDialog.open()
             }
             SectionHeader { text: "Temas" }
@@ -137,12 +139,21 @@ Page {
     Dialog {
         id: createTopicDialog
         allowedOrientations: defaultAllowedOrientations
-        DialogHeader { title: "Nuevo tema"; acceptText: "Crear" }
-        TextField {
-            id: createField
-            width: parent.width
-            label: "Nombre del tema"
-            placeholderText: "Nombre"
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: createColumn.height + Theme.paddingLarge
+            Column {
+                id: createColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+                DialogHeader { title: "Nuevo tema"; acceptText: "Crear"; cancelText: "Cancelar" }
+                TextField {
+                    id: createField
+                    width: parent.width
+                    label: "Nombre del tema"
+                    placeholderText: "Nombre"
+                }
+            }
         }
         canAccept: createField.text.length > 0
         onAccepted: tg.createForumTopic(topicsPage.chatId, createField.text)
@@ -152,11 +163,20 @@ Page {
         id: renameDialog
         allowedOrientations: defaultAllowedOrientations
         property int topicId: 0
-        DialogHeader { title: "Renombrar tema"; acceptText: "Guardar" }
-        TextField {
-            id: renameField
-            width: parent.width
-            label: "Nombre del tema"
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: renameColumn.height + Theme.paddingLarge
+            Column {
+                id: renameColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+                DialogHeader { title: "Renombrar tema"; acceptText: "Guardar"; cancelText: "Cancelar" }
+                TextField {
+                    id: renameField
+                    width: parent.width
+                    label: "Nombre del tema"
+                }
+            }
         }
         canAccept: renameField.text.length > 0
         onAccepted: tg.renameForumTopic(topicsPage.chatId, topicId, renameField.text)

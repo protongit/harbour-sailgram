@@ -6,7 +6,7 @@ import QtMultimedia 5.6
 Item {
     id: delegate
 
-    property var chatPage
+    property var hostPage
     property real maxBubbleWidth: width * 0.82
 
     width: ListView.view ? ListView.view.width : Screen.width
@@ -26,20 +26,20 @@ Item {
     }
 
     function openActions() {
-        chatPage.openMessageActions(model.messageId)
+        hostPage.openMessageActions(model.messageId)
     }
 
     function handleLink(link) {
         if (link.indexOf("user:") === 0) {
             var uid = parseInt(link.substring(5))
-            chatPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: uid })
+            hostPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: uid })
         } else if (link.indexOf("mention:") === 0) {
             tg.searchPublicChat(link.substring(8))
-            chatPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+            hostPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
         } else if (link.indexOf("command:") === 0) {
             tg.sendText(link.substring(8))
         } else if (link.indexOf("hashtag:") === 0) {
-            chatPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
+            hostPage.pageStack.push(Qt.resolvedUrl("../pages/SearchPage.qml"), { query: link.substring(8) })
         } else {
             Qt.openUrlExternally(link)
         }
@@ -50,12 +50,7 @@ Item {
         enabled: !isService
         onPressAndHold: delegate.openActions()
         onClicked: {
-            if (ctype === "photo" && model.photoPath !== "") {
-                chatPage.pageStack.push(Qt.resolvedUrl("../pages/MediaViewerPage.qml"), {
-                    photoPath: model.photoPath,
-                    caption: model.mediaCaption
-                })
-            }
+            // taps on media are handled by their own MouseAreas
         }
     }
 
@@ -201,7 +196,7 @@ Item {
                         width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: model.inlineKeyboard
+                            model: delegate.model.inlineKeyboard
                             delegate: Row {
                                 id: inlineRow
                                 property var rowData: modelData
@@ -222,7 +217,7 @@ Item {
                                             } else if (t === "inlineKeyboardButtonTypeCopyText") {
                                                 tg.copyToClipboard(modelData.copyText)
                                             } else if (t === "inlineKeyboardButtonTypeUser") {
-                                                chatPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: modelData.userId })
+                                                hostPage.pageStack.push(Qt.resolvedUrl("../pages/ProfilePage.qml"), { userId: modelData.userId })
                                             }
                                         }
                                     }
@@ -238,7 +233,7 @@ Item {
                         height: childrenRect.height
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: model.reactions
+                            model: delegate.model.reactions
                             delegate: Rectangle {
                                 width: reactionLabel.implicitWidth + Theme.paddingMedium
                                 height: reactionLabel.implicitHeight + Theme.paddingSmall / 2
@@ -412,6 +407,22 @@ Item {
                 color: Theme.primaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
             }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    var full = model.photoPath
+                    var thumb = model.thumbPath
+                    if (full === "" && thumb === "" && model.fileId)
+                        tg.downloadFile(model.fileId)
+                    hostPage.pageStack.push(Qt.resolvedUrl("../pages/MediaViewerPage.qml"), {
+                        photoPath: full,
+                        fallbackPath: thumb,
+                        fileId: model.fileId,
+                        caption: model.mediaCaption
+                    })
+                }
+            }
         }
     }
 
@@ -438,7 +449,7 @@ Item {
                 icon.source: model.localIsComplete ? "image://theme/icon-m-play" : "image://theme/icon-m-cloud-download"
                 onClicked: {
                     if (model.localIsComplete && model.videoPath !== "") {
-                        chatPage.pageStack.push(Qt.resolvedUrl("../pages/VideoPlayerPage.qml"), {
+                        hostPage.pageStack.push(Qt.resolvedUrl("../pages/VideoPlayerPage.qml"), {
                             videoPath: model.videoPath
                         })
                     } else {
@@ -721,7 +732,7 @@ Item {
             }
 
             Repeater {
-                model: model.pollOptions
+                model: delegate.model.pollOptions
                 delegate: Column {
                     width: pollCol.width
                     spacing: 2

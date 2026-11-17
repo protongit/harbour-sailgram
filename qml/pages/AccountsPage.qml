@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     objectName: "AccountsPage"
@@ -14,8 +15,9 @@ Page {
         header: Column {
             width: parent.width
             PageHeader { title: "Cuentas" }
-            MenuItem {
+            NavRow {
                 text: "Añadir cuenta"
+                chevron: true
                 onClicked: {
                     var next = accountList.length
                     tg.switchAccount(next)

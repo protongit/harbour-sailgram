@@ -18,16 +18,19 @@ Page {
             width: parent.width
             PageHeader { title: "Nuevo mensaje" }
 
-            MenuItem {
+            NavRow {
                 text: "Nuevo grupo"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("NewGroupPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Nuevo canal"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("NewChannelPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Unirse con enlace de invitación"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("JoinLinkPage.qml"))
             }
             SectionHeader { text: "Contactos" }

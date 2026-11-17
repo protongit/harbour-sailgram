@@ -7,51 +7,58 @@ Dialog {
 
     property string photoPath: ""
 
-    DialogHeader {
-        title: "Nueva historia"
-        acceptText: "Publicar"
-    }
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: storyColumn.height + Theme.paddingLarge
 
-    Column {
-        width: parent.width
-        spacing: Theme.paddingMedium
-
-        Image {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width - 2 * Theme.horizontalPageMargin
-            height: width * 0.6
-            fillMode: Image.PreserveAspectCrop
-            source: photoPath !== "" ? "file://" + photoPath : ""
-            smooth: true
-        }
-
-        TextArea {
-            id: captionField
+        Column {
+            id: storyColumn
             width: parent.width
-            label: "Pie de foto (opcional)"
-            placeholderText: "Añade una descripción…"
-            height: Theme.itemSizeMedium
-        }
+            spacing: Theme.paddingMedium
 
-        ComboBox {
-            id: privacyBox
-            width: parent.width
-            label: "Quién puede verla"
-            menu: ContextMenu {
-                MenuItem { text: "Todos" }
-                MenuItem { text: "Mis contactos" }
-                MenuItem { text: "Mejores amigos" }
+            DialogHeader {
+                title: "Nueva historia"
+                acceptText: "Publicar"
+                cancelText: "Cancelar"
             }
-        }
 
-        ComboBox {
-            id: periodBox
-            width: parent.width
-            label: "Duración"
-            menu: ContextMenu {
-                MenuItem { text: "24 horas" }
-                MenuItem { text: "48 horas" }
-                MenuItem { text: "7 días" }
+            Image {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - 2 * Theme.horizontalPageMargin
+                height: width * 0.6
+                fillMode: Image.PreserveAspectCrop
+                source: photoPath !== "" ? "file://" + photoPath : ""
+                smooth: true
+            }
+
+            TextArea {
+                id: captionField
+                width: parent.width
+                label: "Pie de foto (opcional)"
+                placeholderText: "Añade una descripción…"
+                height: Theme.itemSizeMedium
+            }
+
+            ComboBox {
+                id: privacyBox
+                width: parent.width
+                label: "Quién puede verla"
+                menu: ContextMenu {
+                    MenuItem { text: "Todos" }
+                    MenuItem { text: "Mis contactos" }
+                    MenuItem { text: "Mejores amigos" }
+                }
+            }
+
+            ComboBox {
+                id: periodBox
+                width: parent.width
+                label: "Duración"
+                menu: ContextMenu {
+                    MenuItem { text: "24 horas" }
+                    MenuItem { text: "48 horas" }
+                    MenuItem { text: "7 días" }
+                }
             }
         }
     }

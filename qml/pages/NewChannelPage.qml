@@ -5,35 +5,42 @@ Dialog {
     objectName: "NewChannelPage"
     allowedOrientations: defaultAllowedOrientations
 
-    DialogHeader {
-        title: "Nuevo canal"
-        acceptText: "Crear"
-    }
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: channelColumn.height + Theme.paddingLarge
 
-    Column {
-        width: parent.width
-        spacing: Theme.paddingMedium
+        Column {
+            id: channelColumn
+            width: parent.width
+            spacing: Theme.paddingMedium
 
-        TextField {
-            id: titleField
-            width: parent.width
-            label: "Nombre del canal"
-            placeholderText: "Nombre del canal"
-        }
-        TextArea {
-            id: descField
-            width: parent.width
-            label: "Descripción"
-            placeholderText: "Descripción (opcional)"
-            height: Theme.itemSizeLarge
-        }
-        Label {
-            x: Theme.horizontalPageMargin
-            width: parent.width - 2 * x
-            text: "Los canales son una herramienta para difundir mensajes a audiencias ilimitadas. Puedes crear un grupo de discusión vinculado más adelante."
-            wrapMode: Text.Wrap
-            color: Theme.secondaryColor
-            font.pixelSize: Theme.fontSizeSmall
+            DialogHeader {
+                title: "Nuevo canal"
+                acceptText: "Crear"
+                cancelText: "Cancelar"
+            }
+
+            TextField {
+                id: titleField
+                width: parent.width
+                label: "Nombre del canal"
+                placeholderText: "Nombre del canal"
+            }
+            TextArea {
+                id: descField
+                width: parent.width
+                label: "Descripción"
+                placeholderText: "Descripción (opcional)"
+                height: Theme.itemSizeLarge
+            }
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "Los canales difunden mensajes a audiencias ilimitadas. Puedes crear un grupo de discusión vinculado después."
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
         }
     }
 

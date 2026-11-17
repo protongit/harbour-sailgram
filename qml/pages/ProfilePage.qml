@@ -80,8 +80,9 @@ Page {
                 onClicked: tg.createPrivateChat(userId)
             }
 
-            MenuItem {
+            NavRow {
                 text: "Compartir contacto"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ForwardPage.qml"), { shareUserId: userId })
             }
 

@@ -1,5 +1,6 @@
 import QtQuick 2.2
 import Sailfish.Silica 1.0
+import "../components"
 
 Page {
     objectName: "PrivacyPage"
@@ -66,14 +67,16 @@ Page {
             }
 
             SectionHeader { text: "Verificación en dos pasos" }
-            MenuItem {
+            NavRow {
                 text: "Cambiar contraseña 2FA"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("TwoFactorPage.qml"))
             }
 
             SectionHeader { text: "Sesiones" }
-            MenuItem {
+            NavRow {
                 text: "Dispositivos activos"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("SessionsPage.qml"))
             }
 
@@ -88,8 +91,9 @@ Page {
             }
 
             SectionHeader { text: "Zona de peligro" }
-            MenuItem {
+            NavRow {
                 text: "Eliminar mi cuenta"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("DeleteAccountPage.qml"))
             }
         }

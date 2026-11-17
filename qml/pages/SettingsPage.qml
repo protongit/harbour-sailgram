@@ -58,28 +58,34 @@ Page {
             }
 
             SectionHeader { text: "Cuenta" }
-            MenuItem {
+            NavRow {
                 text: "Cuentas (multi-cuenta)"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("AccountsPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Cambiar número de teléfono"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ChangePhonePage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Privacidad y seguridad"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("PrivacyPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Dispositivos activos"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("SessionsPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Datos y almacenamiento"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("StoragePage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Credenciales API"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ApiSettingsPage.qml"))
             }
 
@@ -129,12 +135,14 @@ Page {
                         tg.setLanguage(codes[currentIndex])
                 }
             }
-            MenuItem {
+            NavRow {
                 text: "Stickers"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("StickersPage.qml"))
             }
-            MenuItem {
+            NavRow {
                 text: "Chats archivados"
+                chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ArchivePage.qml"))
             }
             Label {
@@ -147,8 +155,9 @@ Page {
             }
 
             SectionHeader { text: "Sesión" }
-            MenuItem {
+            NavRow {
                 text: "Cerrar sesión"
+                chevron: false
                 onClicked: logoutRemorse.execute("Cerrando sesión", function() { tg.logout() })
             }
             RemorsePopup { id: logoutRemorse }

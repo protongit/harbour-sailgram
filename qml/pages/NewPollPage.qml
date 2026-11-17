@@ -5,68 +5,75 @@ Dialog {
     objectName: "NewPollPage"
     allowedOrientations: defaultAllowedOrientations
 
-    DialogHeader {
-        title: "Nueva encuesta"
-        acceptText: "Enviar"
-    }
+    SilicaFlickable {
+        anchors.fill: parent
+        contentHeight: pollColumn.height + Theme.paddingLarge
 
-    Column {
-        width: parent.width
-        spacing: Theme.paddingMedium
+        Column {
+            id: pollColumn
+            width: parent.width
+            spacing: Theme.paddingMedium
 
-        TextField {
-            id: questionField
-            width: parent.width
-            label: "Pregunta"
-            placeholderText: "Haz una pregunta"
-        }
-        TextField {
-            id: option1
-            width: parent.width
-            label: "Opción 1"
-            placeholderText: "Opción 1"
-        }
-        TextField {
-            id: option2
-            width: parent.width
-            label: "Opción 2"
-            placeholderText: "Opción 2"
-        }
-        TextField {
-            id: option3
-            width: parent.width
-            label: "Opción 3 (opcional)"
-            placeholderText: "Opción 3"
-        }
-        TextField {
-            id: option4
-            width: parent.width
-            label: "Opción 4 (opcional)"
-            placeholderText: "Opción 4"
-        }
-        TextSwitch {
-            id: anonymousSwitch
-            text: "Voto anónimo"
-            checked: true
-        }
-        TextSwitch {
-            id: multipleSwitch
-            text: "Permitir varias respuestas"
-        }
-        TextSwitch {
-            id: quizSwitch
-            text: "Modo concurso (respuesta correcta)"
-        }
-        ComboBox {
-            id: correctBox
-            width: parent.width
-            visible: quizSwitch.checked
-            label: "Respuesta correcta"
-            menu: ContextMenu {
-                MenuItem { text: "Opción 1" }
-                MenuItem { text: "Opción 2" }
-                MenuItem { text: "Opción 3" }
-                MenuItem { text: "Opción 4" }
+            DialogHeader {
+                title: "Nueva encuesta"
+                acceptText: "Enviar"
+                cancelText: "Cancelar"
+            }
+
+            TextField {
+                id: questionField
+                width: parent.width
+                label: "Pregunta"
+                placeholderText: "Haz una pregunta"
+            }
+            TextField {
+                id: option1
+                width: parent.width
+                label: "Opción 1"
+                placeholderText: "Opción 1"
+            }
+            TextField {
+                id: option2
+                width: parent.width
+                label: "Opción 2"
+                placeholderText: "Opción 2"
+            }
+            TextField {
+                id: option3
+                width: parent.width
+                label: "Opción 3 (opcional)"
+                placeholderText: "Opción 3"
+            }
+            TextField {
+                id: option4
+                width: parent.width
+                label: "Opción 4 (opcional)"
+                placeholderText: "Opción 4"
+            }
+            TextSwitch {
+                id: anonymousSwitch
+                text: "Voto anónimo"
+                checked: true
+            }
+            TextSwitch {
+                id: multipleSwitch
+                text: "Permitir varias respuestas"
+            }
+            TextSwitch {
+                id: quizSwitch
+                text: "Modo concurso (respuesta correcta)"
+            }
+            ComboBox {
+                id: correctBox
+                width: parent.width
+                visible: quizSwitch.checked
+                label: "Respuesta correcta"
+                menu: ContextMenu {
+                    MenuItem { text: "Opción 1" }
+                    MenuItem { text: "Opción 2" }
+                    MenuItem { text: "Opción 3" }
+                    MenuItem { text: "Opción 4" }
+                }
             }
         }
     }

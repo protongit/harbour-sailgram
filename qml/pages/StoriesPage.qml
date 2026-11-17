@@ -15,8 +15,9 @@ Page {
         header: Column {
             width: parent.width
             PageHeader { title: "Historias" }
-            MenuItem {
+            NavRow {
                 text: "Publicar una historia"
+                chevron: true
                 onClicked: pageStack.push(storyPickerComponent)
             }
             SectionHeader {

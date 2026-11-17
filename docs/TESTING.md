@@ -110,6 +110,35 @@ Corrección: `TelegramClient::onResponse()` procesa cualquier objeto
 [I] authState: "waitPhoneNumber"
 ```
 
+## 6c. Correcciones de usabilidad (v0.1.4/0.1.5)
+
+- **Lista de chats**: filas con anclas, vista previa de una línea y separadores
+  (antes el texto multilínea desbordaba y las filas se solapaban).
+- **Filas de ajustes**: `MenuItem` es solo un `Label` sin área táctil fuera de
+  menús; se sustituyó por `NavRow` (ListItem interactivo) en ajustes, info de
+  chat, privacidad, nuevo chat, historias, foros, cuentas y sesiones.
+- **Diálogos**: el contenido debe ir en `SilicaFlickable` → `Column` con
+  `DialogHeader` como primer hijo (antes se dibujaba bajo el encabezado).
+- **Menú de adjuntar**: acciones con `NavRow`, cierre del diálogo y apertura
+  del selector tras la animación; permisos `Pictures;Documents;Music;Downloads;MediaIndexing`
+  para que los selectores accedan a la galería.
+- **Carpetas**: `chatFolderName.text` es un `formattedText` (se leía vacío).
+- **Lista de chats al adjuntarse al daemon**: `loadChats` devuelve 404 cuando
+  ya está todo cargado; ahora se consulta `getChats` igualmente.
+- **Historial**: TDLib devuelve de inicio solo los mensajes locales y precarga
+  el resto; se añadió auto-relleno de la primera página. Evidencia:
+
+```
+[historytest] opening chat 64271511 "Contacto de prueba"
+loadHistory chat 64271511 from 0 got 1 messages, model rows 1
+loadHistory chat 64271511 from 98207531008 got 50 messages, model rows 51
+[historytest] PASS (settle): 51 messages for "Contacto de prueba"
+```
+
+- **Visor de imágenes**: `MediaViewerPage` con zoom por pinza (1–4×), doble
+  toque para ampliar/restablecer, arrastre para desplazar y descarga del
+  archivo completo si solo había miniatura.
+
 ## 7. Instalación en el dispositivo (paso manual del usuario)
 
 La instalación del RPM requiere la contraseña de modo desarrollador
