@@ -151,6 +151,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Historias (stories) | ✅ | Tray, visor, publicar (foto), borrar |
 | Premium/regalos/boosts | 🔶 | Mensajes de regalo/sorteo mostrados ✅; compras/boosts requieren pagos Stars (no disponible en Sailfish) |
 | Mensajes guardados | ✅ | |
+| Foros (temas de supergrupos) | ✅ | Lista de temas, crear/renombrar/borrar/fijar, chat por tema |
 | Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje |
 | Copiar enlace de mensaje | ✅ | getMessageLink |
 | Autoeliminación de mensajes | ✅ | Temporizador por chat (24h/7d/1mes) |
@@ -163,4 +164,3 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Stickers animados TGS (Lottie) | Requiere un renderizador Lottie; se muestra el thumbnail estático. Los stickers de vídeo (WebM) sí se reproducen. |
 | Compras Premium/Stars/regalos | Requieren proveedores de pago (Google Play/App Store/Fragment) no disponibles en Sailfish. Se muestra el contenido relacionado. |
 | Cuentas de prueba 99966 (test DC) | **Telegram las desactivó en enero de 2026** (tdlib/td#3083). El self-test usa modo conexión, cuenta real o bot token. |
-| Foros (temas de supergrupos) | Pendiente para una versión futura; los mensajes se muestran en la vista principal del chat. |

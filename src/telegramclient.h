@@ -61,6 +61,8 @@ class TelegramClient : public QObject
     Q_PROPERTY(qint64 pinnedMessageId READ pinnedMessageId NOTIFY pinnedMessageChanged)
     Q_PROPERTY(QString pinnedMessageText READ pinnedMessageText NOTIFY pinnedMessageChanged)
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
+    Q_PROPERTY(int currentTopicId READ currentTopicId NOTIFY currentTopicChanged)
+    Q_PROPERTY(QString currentTopicName READ currentTopicName NOTIFY currentTopicChanged)
     Q_PROPERTY(QString typingText READ typingText NOTIFY typingTextChanged)
     Q_PROPERTY(QVariantList chatFolders READ chatFolders NOTIFY chatFoldersChanged)
     Q_PROPERTY(QVariantList storyChats READ storyChats NOTIFY storiesChanged)
@@ -113,6 +115,8 @@ public:
     qint64 pinnedMessageId() const { return m_pinnedMessageId; }
     QString pinnedMessageText() const { return m_pinnedMessageText; }
     qint64 currentChatReplyTo() const { return m_replyToId; }
+    int currentTopicId() const { return m_currentTopicId; }
+    QString currentTopicName() const { return m_currentTopicName; }
     QString typingText() const { return m_typingText; }
     QVariantList botKeyboard() const { return m_botKeyboard; }
     QString botKeyboardPlaceholder() const { return m_botKeyboardPlaceholder; }
@@ -178,6 +182,13 @@ public:
     Q_INVOKABLE void loadPinnedMessage();
     Q_INVOKABLE void openMessageLink(const QString &url);
     Q_INVOKABLE void copyMessageLink(qint64 messageId);
+    Q_INVOKABLE void loadForumTopics(qint64 chatId);
+    Q_INVOKABLE void createForumTopic(qint64 chatId, const QString &name);
+    Q_INVOKABLE void openTopic(int topicId);
+    Q_INVOKABLE void closeTopic();
+    Q_INVOKABLE void deleteForumTopic(qint64 chatId, int topicId);
+    Q_INVOKABLE void renameForumTopic(qint64 chatId, int topicId, const QString &name);
+    Q_INVOKABLE void pinForumTopic(qint64 chatId, int topicId, bool pin);
     Q_INVOKABLE void openBotStart(const QString &username, const QString &param);
     Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
@@ -359,6 +370,9 @@ signals:
     void chatOpenedFromLink(qint64 chatId, qint64 messageId);
     void contactsImported(int count);
     void transportReady();
+    void currentTopicChanged();
+    void forumTopicsReady(const QVariantList &topicsList);
+    void forumTopicCreated(int topicId);
     void translationReady(qint64 messageId, const QString &translatedText);
     void callbackAnswerReceived(const QString &answerText, bool showAlert);
     void botLocationRequested();
@@ -459,6 +473,9 @@ private:
     bool m_loadingHistory;
     bool m_hasMoreHistory;
     qint64 m_replyToId;
+    int m_currentTopicId;
+    QString m_currentTopicName;
+    QHash<int, QJsonObject> m_forumTopics;
     qint64 m_pinnedMessageId;
     QString m_pinnedMessageText;
     QString m_typingText;

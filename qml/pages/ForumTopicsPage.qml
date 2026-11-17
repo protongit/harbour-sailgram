@@ -1,0 +1,164 @@
+import QtQuick 2.2
+import Sailfish.Silica 1.0
+
+Page {
+    id: topicsPage
+    objectName: "ForumTopicsPage"
+    allowedOrientations: defaultAllowedOrientations
+
+    property real chatId: 0
+    property var topics: []
+
+    Connections {
+        target: tg
+        onForumTopicsReady: topics = topicsList
+        onForumTopicCreated: tg.loadForumTopics(topicsPage.chatId)
+        onOperationOk: {
+            if (op === "topicDeleted" || op === "topicRenamed")
+                tg.loadForumTopics(topicsPage.chatId)
+        }
+    }
+
+    Component.onCompleted: tg.loadForumTopics(chatId)
+
+    SilicaListView {
+        anchors.fill: parent
+        clip: true
+        model: topics
+        header: Column {
+            width: parent.width
+            PageHeader { title: "Temas del foro" }
+            MenuItem {
+                text: "Crear tema"
+                onClicked: createTopicDialog.open()
+            }
+            SectionHeader { text: "Temas" }
+        }
+
+        delegate: ListItem {
+            width: parent.width
+            contentHeight: Theme.itemSizeMedium
+            menu: contextMenu
+            onClicked: {
+                tg.openTopic(modelData.id)
+                pageStack.pop()
+            }
+
+            Row {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Theme.paddingMedium
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.iconSizeMedium
+                    height: width
+                    radius: width / 2
+                    color: Qt.rgba(((modelData.iconColor >> 16) & 255) / 255,
+                                   ((modelData.iconColor >> 8) & 255) / 255,
+                                   (modelData.iconColor & 255) / 255, 1.0)
+                    Label {
+                        anchors.centerIn: parent
+                        text: modelData.name.length > 0 ? modelData.name[0].toUpperCase() : "#"
+                        color: "white"
+                        font.pixelSize: Theme.fontSizeSmall
+                    }
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - Theme.iconSizeMedium - Theme.paddingMedium - unreadBadge.width
+                    Label {
+                        width: parent.width
+                        text: modelData.name + (modelData.isClosed ? " (cerrado)" : "")
+                        truncationMode: TruncationMode.Fade
+                        color: highlighted ? Theme.highlightColor : Theme.primaryColor
+                    }
+                    Label {
+                        width: parent.width
+                        text: modelData.lastMessageText
+                        truncationMode: TruncationMode.Fade
+                        color: Theme.secondaryColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                    }
+                }
+
+                Rectangle {
+                    id: unreadBadge
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: modelData.unreadCount > 0
+                    width: Math.max(Theme.fontSizeSmall, badgeLabel.implicitWidth + Theme.paddingMedium)
+                    height: Theme.fontSizeSmall + Theme.paddingSmall / 2
+                    radius: height / 2
+                    color: Theme.highlightColor
+                    Label {
+                        id: badgeLabel
+                        anchors.centerIn: parent
+                        text: modelData.unreadCount
+                        color: Theme.highlightBackgroundColor
+                        font.pixelSize: Theme.fontSizeExtraSmall
+                    }
+                }
+            }
+
+            ContextMenu {
+                id: contextMenu
+                MenuItem {
+                    text: modelData.isPinned ? "Desfijar" : "Fijar"
+                    onClicked: tg.pinForumTopic(topicsPage.chatId, modelData.id, !modelData.isPinned)
+                }
+                MenuItem {
+                    text: "Renombrar"
+                    onClicked: {
+                        renameDialog.topicId = modelData.id
+                        renameField.text = modelData.name
+                        renameDialog.open()
+                    }
+                }
+                MenuItem {
+                    text: "Eliminar tema"
+                    visible: !modelData.isGeneral
+                    onClicked: remorseAction("Eliminando tema", function() {
+                        tg.deleteForumTopic(topicsPage.chatId, modelData.id)
+                    })
+                }
+            }
+        }
+
+        ViewPlaceholder {
+            enabled: topics.length === 0
+            text: "Sin temas"
+            hintText: "Crea el primer tema del foro"
+        }
+        VerticalScrollDecorator {}
+    }
+
+    Dialog {
+        id: createTopicDialog
+        allowedOrientations: defaultAllowedOrientations
+        DialogHeader { title: "Nuevo tema"; acceptText: "Crear" }
+        TextField {
+            id: createField
+            width: parent.width
+            label: "Nombre del tema"
+            placeholderText: "Nombre"
+        }
+        canAccept: createField.text.length > 0
+        onAccepted: tg.createForumTopic(topicsPage.chatId, createField.text)
+    }
+
+    Dialog {
+        id: renameDialog
+        allowedOrientations: defaultAllowedOrientations
+        property int topicId: 0
+        DialogHeader { title: "Renombrar tema"; acceptText: "Guardar" }
+        TextField {
+            id: renameField
+            width: parent.width
+            label: "Nombre del tema"
+        }
+        canAccept: renameField.text.length > 0
+        onAccepted: tg.renameForumTopic(topicsPage.chatId, topicId, renameField.text)
+    }
+}

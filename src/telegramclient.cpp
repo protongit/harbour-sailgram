@@ -48,6 +48,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_loadingHistory(false)
     , m_hasMoreHistory(true)
     , m_replyToId(0)
+    , m_currentTopicId(0)
     , m_pinnedMessageId(0)
     , m_totalUnread(0)
     , m_totalUnreadMuted(0)
@@ -233,6 +234,16 @@ QJsonObject TelegramClient::makeRequest(const QString &type) const
 void TelegramClient::sendRequest(const QJsonObject &request, std::function<void(const QJsonObject &)> callback)
 {
     QJsonObject req = request;
+    // Forum topics: route sends/forwards to the open topic.
+    if (m_currentTopicId != 0) {
+        const QString t = req.value(QStringLiteral("@type")).toString();
+        if (t == QLatin1String("sendMessage") || t == QLatin1String("sendMessageAlbum")
+                || t == QLatin1String("forwardMessages")) {
+            req.insert(QStringLiteral("topic_id"), QJsonObject{
+                {QStringLiteral("@type"), QStringLiteral("messageTopicForum")},
+                {QStringLiteral("forum_topic_id"), m_currentTopicId}});
+        }
+    }
     const quint64 extra = m_nextExtra++;
     req.insert(QStringLiteral("@extra"), QString::number(extra));
     if (callback)
@@ -1224,11 +1235,14 @@ void TelegramClient::openChat(qint64 chatId)
     }
     m_currentChatId = chatId;
     m_replyToId = 0;
+    m_currentTopicId = 0;
+    m_currentTopicName.clear();
     m_typingText.clear();
     m_hasMoreHistory = true;
     m_messages.clear();
     m_messages_cache.clear();
     clearBotKeyboard();
+    emit currentTopicChanged();
     if (m_proxyMode)
         static_cast<DBusTdJsonClient*>(m_td)->setOpenChat(chatId);
     emit currentChatChanged();
@@ -1268,8 +1282,15 @@ void TelegramClient::loadHistory(qint64 fromMessageId)
         return;
     m_loadingHistory = true;
     emit loadingHistoryChanged();
-    QJsonObject req = makeRequest(QStringLiteral("getChatHistory"));
-    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    QJsonObject req;
+    if (m_currentTopicId != 0) {
+        req = makeRequest(QStringLiteral("getForumTopicHistory"));
+        req.insert(QStringLiteral("chat_id"), m_currentChatId);
+        req.insert(QStringLiteral("forum_topic_id"), m_currentTopicId);
+    } else {
+        req = makeRequest(QStringLiteral("getChatHistory"));
+        req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    }
     req.insert(QStringLiteral("from_message_id"), fromMessageId);
     req.insert(QStringLiteral("offset"), 0);
     req.insert(QStringLiteral("limit"), 50);
@@ -1986,6 +2007,128 @@ void TelegramClient::copyMessageLink(qint64 messageId)
             emit operationFailed(QStringLiteral("link"), resp.value(QStringLiteral("message")).toString());
         }
     });
+}
+
+// ---------------------------------------------------------------------------
+// Forum topics
+// ---------------------------------------------------------------------------
+
+void TelegramClient::loadForumTopics(qint64 chatId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("getForumTopics"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("query"), QString());
+    req.insert(QStringLiteral("offset_date"), 0);
+    req.insert(QStringLiteral("offset_message_id"), 0);
+    req.insert(QStringLiteral("offset_forum_topic_id"), 0);
+    req.insert(QStringLiteral("limit"), 100);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("forumTopics"))
+            return;
+        const QJsonArray topics = resp.value(QStringLiteral("topics")).toArray();
+        QVariantList list;
+        for (const QJsonValue &v : topics) {
+            const QJsonObject t = v.toObject();
+            const QJsonObject info = t.value(QStringLiteral("info")).toObject();
+            const int id = info.value(QStringLiteral("forum_topic_id")).toInt();
+            m_forumTopics.insert(id, info);
+            QVariantMap e;
+            e.insert(QStringLiteral("id"), id);
+            e.insert(QStringLiteral("name"), info.value(QStringLiteral("name")).toString());
+            e.insert(QStringLiteral("iconColor"), info.value(QStringLiteral("icon")).toObject().value(QStringLiteral("color")).toInt());
+            e.insert(QStringLiteral("isClosed"), info.value(QStringLiteral("is_closed")).toBool());
+            e.insert(QStringLiteral("isGeneral"), info.value(QStringLiteral("is_general")).toBool());
+            e.insert(QStringLiteral("unreadCount"), t.value(QStringLiteral("unread_count")).toInt());
+            e.insert(QStringLiteral("isPinned"), t.value(QStringLiteral("is_pinned")).toBool());
+            e.insert(QStringLiteral("lastMessageText"), plainMessageText(t.value(QStringLiteral("last_message")).toObject()));
+            e.insert(QStringLiteral("order"), t.value(QStringLiteral("order")).toString().toLongLong());
+            list.append(e);
+        }
+        std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+            return a.toMap().value(QStringLiteral("order")).toLongLong() > b.toMap().value(QStringLiteral("order")).toLongLong();
+        });
+        emit forumTopicsReady(list);
+    });
+}
+
+void TelegramClient::createForumTopic(qint64 chatId, const QString &name)
+{
+    QJsonObject req = makeRequest(QStringLiteral("createForumTopic"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("name"), name);
+    req.insert(QStringLiteral("is_name_implicit"), false);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("forumTopicInfo"))
+            emit forumTopicCreated(resp.value(QStringLiteral("forum_topic_id")).toInt());
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("createTopic"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::openTopic(int topicId)
+{
+    if (!m_currentChatId)
+        return;
+    m_currentTopicId = topicId;
+    m_currentTopicName = m_forumTopics.value(topicId).value(QStringLiteral("name")).toString();
+    m_hasMoreHistory = true;
+    m_messages.clear();
+    m_messages_cache.clear();
+    emit currentTopicChanged();
+    emit hasMoreHistoryChanged();
+    loadHistory(0);
+}
+
+void TelegramClient::closeTopic()
+{
+    if (m_currentTopicId == 0)
+        return;
+    m_currentTopicId = 0;
+    m_currentTopicName.clear();
+    m_hasMoreHistory = true;
+    m_messages.clear();
+    m_messages_cache.clear();
+    emit currentTopicChanged();
+    emit hasMoreHistoryChanged();
+    loadHistory(0);
+}
+
+void TelegramClient::deleteForumTopic(qint64 chatId, int topicId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("deleteForumTopic"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("forum_topic_id"), topicId);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok"))
+            emit operationOk(QStringLiteral("topicDeleted"));
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("deleteTopic"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::renameForumTopic(qint64 chatId, int topicId, const QString &name)
+{
+    QJsonObject req = makeRequest(QStringLiteral("editForumTopic"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("forum_topic_id"), topicId);
+    req.insert(QStringLiteral("name"), name);
+    req.insert(QStringLiteral("edit_icon_custom_emoji"), false);
+    req.insert(QStringLiteral("icon_custom_emoji_id"), QString());
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok"))
+            emit operationOk(QStringLiteral("topicRenamed"));
+        else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("renameTopic"), resp.value(QStringLiteral("message")).toString());
+    });
+}
+
+void TelegramClient::pinForumTopic(qint64 chatId, int topicId, bool pin)
+{
+    QJsonObject req = makeRequest(QStringLiteral("toggleForumTopicIsPinned"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("forum_topic_id"), topicId);
+    req.insert(QStringLiteral("is_pinned"), pin);
+    sendRequest(req);
 }
 
 void TelegramClient::openBotStart(const QString &username, const QString &param)
@@ -3811,6 +3954,7 @@ QVariantMap TelegramClient::chatInfo(qint64 chatId) const
         const qint64 gid = type.value(QStringLiteral("supergroup_id")).toVariant().toLongLong();
         const QJsonObject sg = m_supergroups.value(gid);
         map.insert(QStringLiteral("isChannel"), sg.value(QStringLiteral("is_channel")).toBool());
+        map.insert(QStringLiteral("isForum"), sg.value(QStringLiteral("is_forum")).toBool());
         map.insert(QStringLiteral("username"), sg.value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
         map.insert(QStringLiteral("memberCount"), sg.value(QStringLiteral("member_count")).toInt());
         map.insert(QStringLiteral("slowModeDelay"), sg.value(QStringLiteral("slow_mode_delay")).toInt());

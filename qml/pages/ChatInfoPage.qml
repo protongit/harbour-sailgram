@@ -169,6 +169,11 @@ Page {
 
             SectionHeader { text: "Acciones" }
             MenuItem {
+                text: "Temas del foro"
+                visible: info.isForum === true
+                onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatInfoPage.chatId })
+            }
+            MenuItem {
                 text: "Administración avanzada"
                 visible: tg.currentChatType !== "private"
                 onClicked: pageStack.push(Qt.resolvedUrl("GroupAdminPage.qml"), { chatId: chatInfoPage.chatId })

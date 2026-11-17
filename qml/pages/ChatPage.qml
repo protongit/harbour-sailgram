@@ -168,10 +168,57 @@ Page {
         z: 5
     }
 
+    // forum topics button
+    IconButton {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: Theme.paddingMedium
+        anchors.rightMargin: Theme.horizontalPageMargin + Theme.iconSizeMedium + Theme.paddingSmall
+        visible: tg.chatInfo(chatPage.chatId).isForum === true
+        icon.source: "image://theme/icon-m-chat"
+        onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
+        z: 5
+    }
+
+    // ---- topic banner (forums) ----
+    Rectangle {
+        id: topicBanner
+        anchors.top: topArea.bottom
+        width: parent.width
+        height: visible ? topicRow.height + 2 * Theme.paddingSmall : 0
+        visible: tg.currentTopicId !== 0
+        color: Theme.rgba(Theme.highlightColor, 0.18)
+        z: 6
+
+        Row {
+            id: topicRow
+            x: Theme.horizontalPageMargin
+            width: parent.width - 2 * x
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.paddingMedium
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - closeTopicBtn.width - Theme.paddingMedium
+                text: "Tema: " + tg.currentTopicName
+                truncationMode: TruncationMode.Fade
+                color: Theme.highlightColor
+                font.pixelSize: Theme.fontSizeSmall
+            }
+            IconButton {
+                id: closeTopicBtn
+                anchors.verticalCenter: parent.verticalCenter
+                icon.source: "image://theme/icon-m-close"
+                icon.width: Theme.iconSizeSmall
+                icon.height: Theme.iconSizeSmall
+                onClicked: tg.closeTopic()
+            }
+        }
+    }
+
     // ---- pinned message banner ----
     Rectangle {
         id: pinnedBanner
-        anchors.top: topArea.bottom
+        anchors.top: topicBanner.bottom
         width: parent.width
         height: visible ? pinnedLabel.height + 2 * Theme.paddingSmall : 0
         visible: tg.pinnedMessageId !== 0
