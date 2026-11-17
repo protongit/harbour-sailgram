@@ -30,6 +30,7 @@ public:
     void setUiActive(bool active);
     void switchAccount(int index);
     void reloadClient();
+    void testNotification();
     QVariantMap takePendingShare();
 
 private slots:

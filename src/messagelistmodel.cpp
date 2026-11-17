@@ -39,7 +39,8 @@ static QString contentTypeOf(const QJsonObject &content)
     if (t == QLatin1String("messageVideoNote")) return QStringLiteral("videonote");
     if (t == QLatin1String("messageDocument")) return QStringLiteral("document");
     if (t == QLatin1String("messageSticker")) return QStringLiteral("sticker");
-    if (t == QLatin1String("messageLocation") || t == QLatin1String("messageVenue")) return QStringLiteral("location");
+    if (t == QLatin1String("messageLocation") || t == QLatin1String("messageVenue")
+            || t == QLatin1String("messageLiveLocation")) return QStringLiteral("location");
     if (t == QLatin1String("messagePoll")) return QStringLiteral("poll");
     if (t == QLatin1String("messageContact")) return QStringLiteral("contact");
     if (t == QLatin1String("messageCall")) return QStringLiteral("call");
@@ -328,10 +329,18 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
             return m_client->chatObject(origin.value(QStringLiteral("chat_id")).toVariant().toLongLong()).value(QStringLiteral("title")).toString();
         return QString();
     }
-    case LatitudeRole:
-        return content.value(QStringLiteral("location")).toObject().value(QStringLiteral("latitude")).toDouble();
-    case LongitudeRole:
-        return content.value(QStringLiteral("location")).toObject().value(QStringLiteral("longitude")).toDouble();
+    case LatitudeRole: {
+        QJsonObject loc = content.value(QStringLiteral("location")).toObject();
+        if (loc.value(QStringLiteral("@type")).toString().isEmpty() && loc.contains(QStringLiteral("location")))
+            loc = loc.value(QStringLiteral("location")).toObject(); // liveLocation wrapper
+        return loc.value(QStringLiteral("latitude")).toDouble();
+    }
+    case LongitudeRole: {
+        QJsonObject loc = content.value(QStringLiteral("location")).toObject();
+        if (loc.value(QStringLiteral("@type")).toString().isEmpty() && loc.contains(QStringLiteral("location")))
+            loc = loc.value(QStringLiteral("location")).toObject();
+        return loc.value(QStringLiteral("longitude")).toDouble();
+    }
     case PollQuestionRole:
         return content.value(QStringLiteral("poll")).toObject().value(QStringLiteral("question")).toString();
     case PollOptionsRole: {
@@ -469,6 +478,59 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         return content.value(QStringLiteral("total_amount")).toVariant().toLongLong();
     case InvoiceCurrencyRole:
         return content.value(QStringLiteral("currency")).toString();
+    case IsLiveLocationRole:
+        return content.value(QStringLiteral("@type")).toString() == QLatin1String("messageLiveLocation");
+    case IsUnreadRole:
+        return m_client->isMessageUnread(msg);
+    case ShowUnreadDividerRole: {
+        if (!m_client->isMessageUnread(msg))
+            return false;
+        const int row = index.row();
+        if (row + 1 >= m_ids.size())
+            return true;
+        const QJsonObject older = m_client->messageObject(m_ids.at(row + 1));
+        return older.isEmpty() || !m_client->isMessageUnread(older);
+    }
+    case SenderPhotoPathRole: {
+        const QJsonObject sender = msg.value(QStringLiteral("sender_id")).toObject();
+        if (sender.value(QStringLiteral("@type")).toString() == QLatin1String("messageSenderUser")) {
+            const qint64 uid = sender.value(QStringLiteral("user_id")).toVariant().toLongLong();
+            const QJsonObject photo = m_client->userObject(uid).value(QStringLiteral("profile_photo")).toObject();
+            const int fid = photo.value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+            if (fid) {
+                m_client->ensureFileDownloaded(fid, 1);
+                return m_client->filePath(fid);
+            }
+        } else if (sender.value(QStringLiteral("@type")).toString() == QLatin1String("messageSenderChat")) {
+            const qint64 cid = sender.value(QStringLiteral("chat_id")).toVariant().toLongLong();
+            const int fid = m_client->chatObject(cid).value(QStringLiteral("photo")).toObject()
+                    .value(QStringLiteral("small")).toObject().value(QStringLiteral("id")).toInt();
+            if (fid) {
+                m_client->ensureFileDownloaded(fid, 1);
+                return m_client->filePath(fid);
+            }
+        }
+        return QString();
+    }
+    case SenderInitialsRole:
+        return m_client->chatInitials(m_client->senderName(msg.value(QStringLiteral("sender_id")).toObject()));
+    case SenderColorRole:
+        return m_client->avatarColor(m_client->senderName(msg.value(QStringLiteral("sender_id")).toObject()));
+    case ShowSenderAvatarRole: {
+        if (msg.value(QStringLiteral("is_outgoing")).toBool())
+            return false;
+        const int row = index.row();
+        if (row + 1 >= m_ids.size())
+            return true;
+        const QJsonObject older = m_client->messageObject(m_ids.at(row + 1));
+        if (older.isEmpty())
+            return true;
+        const QJsonObject s1 = msg.value(QStringLiteral("sender_id")).toObject();
+        const QJsonObject s2 = older.value(QStringLiteral("sender_id")).toObject();
+        return s1.value(QStringLiteral("@type")).toString() != s2.value(QStringLiteral("@type")).toString()
+                || s1.value(QStringLiteral("user_id")) != s2.value(QStringLiteral("user_id"))
+                || s1.value(QStringLiteral("chat_id")) != s2.value(QStringLiteral("chat_id"));
+    }
     case WebPagePhotoRole: {
         const QJsonObject page = content.value(QStringLiteral("web_page")).toObject();
         const QJsonArray sizes = page.value(QStringLiteral("photo")).toObject().value(QStringLiteral("sizes")).toArray();
@@ -559,6 +621,13 @@ QHash<int, QByteArray> MessageListModel::roleNames() const
     roles[InvoiceAmountRole] = "invoiceAmount";
     roles[InvoiceCurrencyRole] = "invoiceCurrency";
     roles[WebPagePhotoRole] = "webPagePhoto";
+    roles[IsLiveLocationRole] = "isLiveLocation";
+    roles[IsUnreadRole] = "isUnread";
+    roles[ShowUnreadDividerRole] = "showUnreadDivider";
+    roles[SenderPhotoPathRole] = "senderPhotoPath";
+    roles[SenderInitialsRole] = "senderInitials";
+    roles[SenderColorRole] = "senderColor";
+    roles[ShowSenderAvatarRole] = "showSenderAvatar";
     return roles;
 }
 

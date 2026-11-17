@@ -15,6 +15,8 @@ Item {
     readonly property bool isOut: model.isOutgoing
     readonly property string ctype: model.contentType
     readonly property bool isService: ctype === "service"
+    readonly property bool groupChat: tg.currentChatType === "group" || tg.currentChatType === "supergroup"
+    readonly property bool showSenderAvatar: !isOut && groupChat && model.showSenderAvatar === true
     readonly property bool showDateSeparator: {
         if (index + 1 >= ListView.view.count)
             return true
@@ -83,6 +85,18 @@ Item {
             font.pixelSize: Theme.fontSizeExtraSmall
         }
 
+        // ---- unread divider ----
+        Label {
+            visible: model.showUnreadDivider === true
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Mensajes sin leer"
+            color: Theme.highlightColor
+            font.pixelSize: Theme.fontSizeExtraSmall
+            font.bold: true
+            topPadding: Theme.paddingSmall
+            bottomPadding: Theme.paddingSmall / 2
+        }
+
         // ---- bubble ----
         Row {
             id: bubbleRow
@@ -92,13 +106,30 @@ Item {
             layoutDirection: isOut ? Qt.RightToLeft : Qt.LeftToRight
             spacing: Theme.paddingSmall
 
+            Item {
+                width: delegate.showSenderAvatar ? Theme.itemSizeSmall * 0.75 + Theme.paddingSmall : 0
+                height: 1
+                Avatar {
+                    visible: delegate.showSenderAvatar
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    size: Theme.itemSizeSmall * 0.75
+                    photoPath: model.senderPhotoPath
+                    initials: model.senderInitials
+                    colorIndex: model.senderColor
+                }
+            }
+
             Rectangle {
                 id: bubble
                 width: Math.min(bubbleContent.width + 2 * Theme.paddingMedium, delegate.maxBubbleWidth)
                 height: bubbleContent.height + 2 * Theme.paddingSmall
                 radius: Theme.paddingMedium
                 color: isOut ? Theme.rgba(Theme.highlightColor, 0.22)
-                             : Theme.rgba(Theme.secondaryColor, 0.14)
+                             : (model.isUnread === true ? Theme.rgba(Theme.highlightColor, 0.18)
+                                                        : Theme.rgba(Theme.secondaryColor, 0.14))
+                border.width: model.isUnread === true && !isOut ? 1 : 0
+                border.color: Theme.rgba(Theme.highlightColor, 0.45)
 
                 Column {
                     id: bubbleContent
@@ -131,35 +162,44 @@ Item {
                     // reply preview
                     Rectangle {
                         visible: model.replyToMessageId !== 0 && model.replyToMessageId !== undefined
-                        width: Math.min(replyCol.width + Theme.paddingMedium, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
-                        height: replyCol.height + Theme.paddingSmall
+                        width: Math.min(delegate.maxBubbleWidth - 2 * Theme.paddingMedium,
+                                        Math.max(Theme.itemSizeLarge,
+                                                 Math.max(replySender.implicitWidth, replyTextLabel.implicitWidth) + Theme.paddingLarge))
+                        height: replyContent.height + Theme.paddingSmall
                         color: Theme.rgba(Theme.highlightColor, 0.15)
                         radius: Theme.paddingSmall / 2
 
                         Row {
-                            anchors.fill: parent
-                            anchors.margins: Theme.paddingSmall / 2
+                            id: replyContent
+                            x: Theme.paddingSmall
+                            y: Theme.paddingSmall / 2
                             spacing: Theme.paddingSmall
+
                             Rectangle {
                                 width: 3
-                                height: parent.height
+                                height: replyColumn.height
                                 color: Theme.highlightColor
                             }
                             Column {
-                                id: replyCol
-                                width: Math.min(implicitWidth, delegate.maxBubbleWidth - 3 * Theme.paddingMedium)
+                                id: replyColumn
+                                width: Math.min(delegate.maxBubbleWidth - 4 * Theme.paddingMedium,
+                                                Math.max(replySender.implicitWidth, replyTextLabel.implicitWidth))
                                 Label {
+                                    id: replySender
                                     width: parent.width
                                     text: model.replyToSenderName
                                     color: Theme.highlightColor
                                     font.pixelSize: Theme.fontSizeExtraSmall
+                                    maximumLineCount: 1
                                     truncationMode: TruncationMode.Fade
                                 }
                                 Label {
+                                    id: replyTextLabel
                                     width: parent.width
                                     text: model.replyToText
                                     color: Theme.secondaryColor
                                     font.pixelSize: Theme.fontSizeExtraSmall
+                                    maximumLineCount: 1
                                     truncationMode: TruncationMode.Fade
                                 }
                             }
@@ -270,7 +310,7 @@ Item {
                     // web page preview
                     Rectangle {
                         visible: model.webPageTitle !== ""
-                        width: Math.min(webCol.width + 2 * Theme.paddingSmall, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+                        width: Math.min(delegate.maxBubbleWidth - 2 * Theme.paddingMedium, 300)
                         height: webCol.height + 2 * Theme.paddingSmall
                         color: Theme.rgba(Theme.highlightColor, 0.10)
                         radius: Theme.paddingSmall / 2
@@ -279,7 +319,7 @@ Item {
                             id: webCol
                             x: Theme.paddingSmall
                             y: Theme.paddingSmall
-                            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 3 * Theme.paddingMedium)
+                            width: parent.width - 2 * Theme.paddingSmall
                             spacing: 2
                             Image {
                                 width: parent.width
@@ -725,8 +765,8 @@ Item {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 Label {
-                    text: "Ubicación"
-                    color: Theme.primaryColor
+                    text: model.isLiveLocation ? "Ubicación en vivo" : "Ubicación"
+                    color: model.isLiveLocation ? Theme.highlightColor : Theme.primaryColor
                     font.pixelSize: Theme.fontSizeSmall
                 }
                 Label {
@@ -746,7 +786,7 @@ Item {
         id: pollComponent
         Column {
             id: pollCol
-            width: Math.min(implicitWidth, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
+            width: delegate.maxBubbleWidth - 2 * Theme.paddingMedium
             spacing: Theme.paddingSmall
 
             Label {

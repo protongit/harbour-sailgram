@@ -142,11 +142,26 @@ loadHistory chat 64271511 from 98207531008 got 50 messages, model rows 51
 - **Enlaces**: miniatura de la página en la previsualización.
 - **Administración**: registro de acciones recientes (`getChatEventLog`).
 
-Verificación final v0.1.6 en dispositivo:
+### Pantalla de chat y lista (v0.2.x)
+
+- Lista de chats con **filtro en sitio** (no navega), separadores por chat y
+  vista previa de una línea.
+- Pantalla de chat: avatar del chat en la cabecera, avatar del remitente en
+  grupos, banner de mensaje fijado limitado a 2 líneas, separador de no leídos,
+  posicionamiento en el primer no leído y marcado como leído al desplazarse.
+- Botón de bajar solo cuando se está viendo historial anterior.
+- Menú: "Buscar usuarios y grupos" y "Marcar todo como leído".
+- Notificaciones: corregida la firma D-Bus de `Notify` (acciones como una única
+  lista), hints `x-nemo-owner`/preview, icono de la app y acción al pulsar.
+
+Verificación final v0.2.3 en dispositivo:
 
 ```
 [qmlcheck] 49 files, 0 errors
 [historytest] PASS (settle): 51 messages for "Contacto de prueba"
+[filtertest] PASS total 100 needle "Contacto de prueba" filtered 2 restored 100
+[readtest] PASS: viewMessages accepted
+TestNotification: method return (publicada, sin errores)
 app.log: DBusTdJsonClient: connected to sailgramd / authState: "ready"
 GetStatus: running auth=ready conn=ready account=0
 ```

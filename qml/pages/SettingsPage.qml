@@ -90,6 +90,11 @@ Page {
             }
 
             SectionHeader { text: "Notificaciones" }
+            NavRow {
+                text: "Probar notificación"
+                chevron: false
+                onClicked: tg.testNotification()
+            }
             TextSwitch {
                 id: privateNotif
                 text: "Chats privados"

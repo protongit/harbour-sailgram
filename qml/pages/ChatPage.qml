@@ -17,10 +17,16 @@ Page {
     property bool searchMode: false
     property string inlineQueryId: ""
     property var inlineResults: []
+    property int livePendingPeriod: 0
+    property bool liveActive: false
+    property bool unreadJumpPending: true
+    readonly property bool isForum: tg.chatInfo(chatPage.chatId).isForum === true
     property alias messageList: messageList
 
     onStatusChanged: {
         if (status === PageStatus.Active && chatId !== 0) {
+            chatPage.unreadJumpPending = true
+            unreadFallbackTimer.restart()
             tg.openChat(chatId)
             if (composer.text === "" && tg.currentChatDraft !== "")
                 composer.text = tg.currentChatDraft
@@ -101,8 +107,20 @@ Page {
 
         PageHeader {
             id: header
+            width: parent.width
             title: tg.currentChatTitle
             description: tg.currentChatStatus
+            rightMargin: Theme.horizontalPageMargin
+                         + Theme.iconSizeMedium + Theme.paddingSmall
+                         + (chatPage.isForum ? Theme.iconSizeMedium + Theme.paddingSmall : 0)
+            Avatar {
+                parent: header.extraContent
+                anchors.verticalCenter: parent.verticalCenter
+                size: Math.min(Theme.itemSizeSmall, 54)
+                photoPath: tg.currentChatPhoto
+                initials: tg.chatInitials(tg.currentChatTitle)
+                colorIndex: tg.avatarColor(tg.currentChatTitle)
+            }
             MouseArea {
                 anchors.fill: parent
                 onClicked: chatPage.openInfo()
@@ -231,7 +249,9 @@ Page {
             width: parent.width - 2 * x
             anchors.verticalCenter: parent.verticalCenter
             text: "📌 " + tg.pinnedMessageText
-            truncationMode: TruncationMode.Fade
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
+            truncationMode: TruncationMode.Elide
             color: Theme.primaryColor
             font.pixelSize: Theme.fontSizeSmall
         }
@@ -270,6 +290,8 @@ Page {
             if (atYEnd && tg.hasMoreHistory && !tg.loadingHistory && count > 0)
                 tg.loadOlderMessages()
         }
+        onCountChanged: chatPage.tryJumpToUnread()
+        onContentYChanged: if (!chatPage.unreadJumpPending) readTimer.restart()
 
         delegate: MessageDelegate {
             hostPage: chatPage
@@ -283,6 +305,65 @@ Page {
             anchors.topMargin: Theme.paddingMedium
             running: tg.loadingHistory
             size: BusyIndicatorSize.Small
+        }
+    }
+
+    function tryJumpToUnread() {
+        if (!chatPage.unreadJumpPending || tg.loadingHistory || messageList.count === 0)
+            return
+        if (tg.firstUnreadMessageId !== 0) {
+            var row = tg.messages.rowOf(tg.firstUnreadMessageId)
+            if (row >= 0) {
+                messageList.positionViewAtIndex(row, ListView.Center)
+                chatPage.unreadJumpPending = false
+                readTimer.restart()
+                return
+            }
+            return // wait until the unread message is loaded
+        }
+        messageList.positionViewAtBeginning()
+        chatPage.unreadJumpPending = false
+        readTimer.restart()
+    }
+
+    function markVisibleRead() {
+        if (!messageList.count)
+            return
+        var top = messageList.indexAt(messageList.width / 2, 1)
+        var bottom = messageList.indexAt(messageList.width / 2, messageList.height - 2)
+        if (top < 0 && bottom < 0)
+            return
+        if (top < 0) top = bottom
+        if (bottom < 0) bottom = top
+        var lo = Math.min(top, bottom)
+        var hi = Math.max(top, bottom)
+        var ids = []
+        for (var i = lo; i <= hi; ++i) {
+            var id = tg.messages.messageIdAt(i)
+            var info = tg.messageInfo(id)
+            if (info && info.is_outgoing !== true)
+                ids.push(id)
+        }
+        if (ids.length > 0)
+            tg.markMessagesRead(ids)
+    }
+
+    Timer { id: readTimer; interval: 500; onTriggered: chatPage.markVisibleRead() }
+    Timer {
+        id: readSweep
+        interval: 4000
+        repeat: true
+        running: chatPage.status === PageStatus.Active
+        onTriggered: if (messageList.atYBeginning) chatPage.markVisibleRead()
+    }
+    Timer {
+        id: unreadFallbackTimer
+        interval: 2500
+        onTriggered: {
+            if (chatPage.unreadJumpPending) {
+                chatPage.unreadJumpPending = false
+                messageList.positionViewAtBeginning()
+            }
         }
     }
 
@@ -353,7 +434,7 @@ Page {
         anchors.right: parent.right
         anchors.bottom: composeArea.top
         anchors.margins: Theme.paddingMedium
-        visible: !messageList.atYBeginning && messageList.count > 0
+        visible: messageList.contentY > Theme.paddingSmall && messageList.count > 0
         icon.source: "image://theme/icon-m-down"
         onClicked: messageList.positionViewAtBeginning()
         z: 10
@@ -603,6 +684,7 @@ Page {
                 NavRow { text: "Archivo"; chevron: true; onClicked: { attachMenu.pendingAction = 5; attachMenu.accept() } }
                 NavRow { text: "Sticker"; chevron: true; onClicked: { attachMenu.pendingAction = 6; attachMenu.accept() } }
                 NavRow { text: "Ubicación"; chevron: false; onClicked: { attachMenu.pendingAction = 7; attachMenu.accept() } }
+                NavRow { text: "Ubicación en vivo"; chevron: false; onClicked: { attachMenu.pendingAction = 12; attachMenu.accept() } }
                 NavRow { text: "Encuesta"; chevron: true; onClicked: { attachMenu.pendingAction = 8; attachMenu.accept() } }
                 NavRow { text: "Contacto"; chevron: true; onClicked: { attachMenu.pendingAction = 9; attachMenu.accept() } }
                 NavRow { text: "Mensaje de voz"; chevron: false; onClicked: { attachMenu.pendingAction = 10; attachMenu.accept() } }
@@ -629,6 +711,7 @@ Page {
             case 9: pageStack.push(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true }); break
             case 10: voiceTimer.restart(); break
             case 11: pageStack.push(Qt.resolvedUrl("VideoNotePage.qml")); break
+            case 12: liveLocationDialog.open(); break
             }
             attachMenu.pendingAction = 0
         }
@@ -770,14 +853,62 @@ Page {
         }
     }
 
+    // ---- live location duration chooser ----
+    Dialog {
+        id: liveLocationDialog
+        allowedOrientations: defaultAllowedOrientations
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: liveColumn.height + Theme.paddingLarge
+            Column {
+                id: liveColumn
+                width: parent.width
+                spacing: Theme.paddingSmall
+                DialogHeader { title: "Ubicación en vivo"; acceptText: ""; cancelText: "Cancelar" }
+                NavRow {
+                    text: "Durante 15 minutos"
+                    chevron: false
+                    onClicked: { liveLocationDialog.accept(); chatPage.startLiveLocation(900) }
+                }
+                NavRow {
+                    text: "Durante 1 hora"
+                    chevron: false
+                    onClicked: { liveLocationDialog.accept(); chatPage.startLiveLocation(3600) }
+                }
+                NavRow {
+                    text: "Durante 8 horas"
+                    chevron: false
+                    onClicked: { liveLocationDialog.accept(); chatPage.startLiveLocation(28800) }
+                }
+            }
+        }
+    }
+
+    function startLiveLocation(period) {
+        livePendingPeriod = period
+        positionSource.updateInterval = 30000
+        positionSource.active = true
+        positionSource.update()
+    }
+
     // ---- position ----
     PositionSource {
         id: positionSource
         updateInterval: 5000
         active: false
         onPositionChanged: {
-            if (position.latitudeValid && position.longitudeValid) {
-                tg.sendLocation(position.coordinate.latitude, position.coordinate.longitude)
+            if (!position.latitudeValid || !position.longitudeValid)
+                return
+            var lat = position.coordinate.latitude
+            var lon = position.coordinate.longitude
+            if (chatPage.livePendingPeriod > 0) {
+                tg.sendLiveLocation(lat, lon, chatPage.livePendingPeriod)
+                chatPage.livePendingPeriod = 0
+                chatPage.liveActive = true
+            } else if (chatPage.liveActive) {
+                tg.updateLiveLocation(lat, lon)
+            } else {
+                tg.sendLocation(lat, lon)
                 positionSource.active = false
             }
         }
@@ -803,6 +934,15 @@ Page {
         onInlineResultsReady: {
             inlineQueryId = queryId
             inlineResults = results
+        }
+        onFirstUnreadChanged: chatPage.tryJumpToUnread()
+        onLoadingHistoryChanged: if (!tg.loadingHistory) chatPage.tryJumpToUnread()
+        onOperationOk: {
+            if (op === "liveLocationStopped") {
+                chatPage.liveActive = false
+                chatPage.livePendingPeriod = 0
+                positionSource.active = false
+            }
         }
     }
 
@@ -1044,6 +1184,15 @@ Page {
                     onClicked: {
                         actionsDialog.accept()
                         tg.pinMessage(actionMessageId, !actionInfo.is_pinned)
+                    }
+                }
+                NavRow {
+                    visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageLiveLocation"
+                    text: "Detener ubicación en vivo"
+                    chevron: false
+                    onClicked: {
+                        actionsDialog.accept()
+                        tg.stopLiveLocation()
                     }
                 }
                 NavRow {

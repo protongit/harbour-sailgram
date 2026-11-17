@@ -22,13 +22,13 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 |---|---|---|
 | Lista ordenada por actividad | ✅ | TDLib chat positions |
 | Chats fijados | ✅ | toggleChatIsPinned |
-| Contadores de no leídos | ✅ | + menciones |
+| Contadores de no leídos | ✅ | + menciones, separador "Mensajes sin leer" y resaltado |
 | Silenciar chats | ✅ | |
 | Borradores (preview y guardado) | ✅ | setChatDraftMessage |
 | Chats archivados | ✅ | ArchivePage |
 | Carpetas de chats | ✅ | Pestañas en ChatListPage + chatListFolder |
-| Marcar como leído/no leído | ✅ | |
-| Búsqueda en lista de chats | ✅ | SearchPage |
+| Marcar como leído/no leído | ✅ | Por chat y "marcar todo como leído" global |
+| Búsqueda/filtro en lista de chats | ✅ | Filtro en sitio de los chats cargados + búsqueda global en el menú |
 | Fotos/avatares y estado en línea | ✅ | |
 | Verificación (badge) | ✅ | |
 
@@ -136,7 +136,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 ## Sistema
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Notificaciones del sistema | ✅ | Nemo Notifications (UI) + freedesktop Notify (daemon) |
+| Notificaciones del sistema | ✅ | Daemon (freedesktop Notify + x-nemo hints, acción al pulsar) y Nemo Notifications en la UI; botón de prueba |
 | Notificaciones en segundo plano | ✅ | sailgramd (systemd user + D-Bus), TDLib siempre activo |
 | Cover con no leídos | ✅ | |
 | Compartir desde otras apps | ✅ | Plugin sharing v2 + D-Bus + selector de chat |

@@ -123,6 +123,113 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--readtest") == 0) {
+            // Verifies "mark as read" without opening the chat.
+            QCoreApplication rApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(90000);
+            bool pass = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(&client, &TelegramClient::authStateChanged, [&]() {
+                if (client.authState() == "ready")
+                    poll->start();
+            });
+            QObject::connect(&client, &TelegramClient::operationOk, [&](const QString &op) {
+                if (op == "markRead") {
+                    pass = true;
+                    qInfo() << "[readtest] PASS: viewMessages accepted";
+                    loop.quit();
+                }
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed, [&](const QString &op, const QString &err) {
+                qInfo() << "[readtest] FAIL:" << op << err;
+                loop.quit();
+            });
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.chatList()->rowCount() == 0)
+                    return;
+                poll->stop();
+                qint64 chatId = 0;
+                int unread = 0;
+                QString title;
+                for (int i = 0; i < client.chatList()->rowCount(); ++i) {
+                    const int u = client.chatList()->data(client.chatList()->index(i),
+                                                          ChatListModel::UnreadCountRole).toInt();
+                    if (u > 0) {
+                        chatId = client.chatList()->chatIdAt(i);
+                        unread = u;
+                        title = client.chatList()->data(client.chatList()->index(i),
+                                                        ChatListModel::TitleRole).toString();
+                        break;
+                    }
+                }
+                if (!chatId) {
+                    chatId = client.chatList()->chatIdAt(0);
+                    title = client.chatList()->data(client.chatList()->index(0),
+                                                    ChatListModel::TitleRole).toString();
+                }
+                qInfo() << "[readtest] marking" << title << "unread=" << unread;
+                client.markChatAsRead(chatId);
+            });
+            client.start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[readtest] FAIL";
+            return pass ? 0 : 1;
+        }
+
+        if (qstrcmp(argv[i], "--filtertest") == 0) {
+            // Verifies the in-place chat list filter.
+            QCoreApplication fApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(90000);
+            bool pass = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(&client, &TelegramClient::authStateChanged, [&]() {
+                if (client.authState() == "ready")
+                    poll->start();
+            });
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.chatList()->rowCount() == 0)
+                    return;
+                poll->stop();
+                const int total = client.chatList()->rowCount();
+                // Pick the first chat title and filter by its first word.
+                const QString title = client.chatList()->data(client.chatList()->index(0),
+                                                               ChatListModel::TitleRole).toString();
+                const QString needle = title.split(QLatin1Char(' ')).first();
+                client.filterChatList(needle);
+                const int filtered = client.chatList()->rowCount();
+                bool allMatch = filtered > 0;
+                for (int i = 0; i < filtered; ++i) {
+                    const QString t = client.chatList()->data(client.chatList()->index(i),
+                                                              ChatListModel::TitleRole).toString();
+                    if (!t.contains(needle, Qt::CaseInsensitive))
+                        allMatch = false;
+                }
+                client.filterChatList("");
+                const int restored = client.chatList()->rowCount();
+                pass = allMatch && restored == total;
+                qInfo() << "[filtertest]" << (pass ? "PASS" : "FAIL")
+                        << "total" << total << "needle" << needle
+                        << "filtered" << filtered << "restored" << restored;
+                loop.quit();
+            });
+            client.start();
+            loop.exec();
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

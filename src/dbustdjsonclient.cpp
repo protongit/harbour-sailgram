@@ -143,6 +143,12 @@ void DBusTdJsonClient::switchAccount(int index)
         m_iface->asyncCall(QStringLiteral("SwitchAccount"), index);
 }
 
+void DBusTdJsonClient::testNotification()
+{
+    if (m_iface)
+        m_iface->asyncCall(QStringLiteral("TestNotification"));
+}
+
 void DBusTdJsonClient::reloadClient()
 {
     if (m_iface)

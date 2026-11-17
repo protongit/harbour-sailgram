@@ -182,8 +182,38 @@ QHash<int, QByteArray> ChatListModel::roleNames() const
 void ChatListModel::resetChats(const QVector<qint64> &chatIds)
 {
     beginResetModel();
-    m_chatIds = chatIds;
+    m_allChatIds = chatIds;
+    m_chatIds = filteredIds();
     endResetModel();
+}
+
+QVector<qint64> ChatListModel::filteredIds() const
+{
+    if (m_filter.trimmed().isEmpty())
+        return m_allChatIds;
+    const QString needle = m_filter.trimmed().toCaseFolded();
+    QVector<qint64> ids;
+    for (qint64 id : m_allChatIds) {
+        const QString title = m_client->chatObject(id).value(QStringLiteral("title")).toString();
+        if (title.toCaseFolded().contains(needle))
+            ids.append(id);
+    }
+    return ids;
+}
+
+void ChatListModel::reapplyFilter()
+{
+    beginResetModel();
+    m_chatIds = filteredIds();
+    endResetModel();
+}
+
+void ChatListModel::setFilter(const QString &text)
+{
+    if (m_filter == text)
+        return;
+    m_filter = text;
+    reapplyFilter();
 }
 
 void ChatListModel::chatChanged(qint64 chatId)
@@ -197,7 +227,7 @@ void ChatListModel::chatChanged(qint64 chatId)
 
 void ChatListModel::chatAdded(qint64 chatId)
 {
-    if (rowOf(chatId) >= 0) {
+    if (m_allChatIds.contains(chatId)) {
         chatChanged(chatId);
         return;
     }
@@ -216,8 +246,8 @@ void ChatListModel::chatAdded(qint64 chatId)
     if (!inMain)
         return;
     int pos = 0;
-    while (pos < m_chatIds.size()) {
-        const QJsonObject other = m_client->chatObject(m_chatIds.at(pos));
+    while (pos < m_allChatIds.size()) {
+        const QJsonObject other = m_client->chatObject(m_allChatIds.at(pos));
         qint64 otherOrder = 0;
         const QJsonArray op = other.value(QStringLiteral("positions")).toArray();
         for (const QJsonValue &v : op) {
@@ -229,6 +259,11 @@ void ChatListModel::chatAdded(qint64 chatId)
             break;
         ++pos;
     }
+    m_allChatIds.insert(pos, chatId);
+    if (!m_filter.trimmed().isEmpty()) {
+        reapplyFilter();
+        return;
+    }
     beginInsertRows(QModelIndex(), pos, pos);
     m_chatIds.insert(pos, chatId);
     endInsertRows();
@@ -236,6 +271,7 @@ void ChatListModel::chatAdded(qint64 chatId)
 
 void ChatListModel::chatRemoved(qint64 chatId)
 {
+    m_allChatIds.removeAll(chatId);
     const int row = rowOf(chatId);
     if (row < 0)
         return;
@@ -246,12 +282,12 @@ void ChatListModel::chatRemoved(qint64 chatId)
 
 void ChatListModel::resort()
 {
-    if (m_chatIds.isEmpty())
+    if (m_allChatIds.isEmpty())
         return;
     emit layoutAboutToBeChanged();
     const QModelIndexList oldIndexes = persistentIndexList();
     const QVector<qint64> oldIds = m_chatIds;
-    std::sort(m_chatIds.begin(), m_chatIds.end(), [this](qint64 a, qint64 b) {
+    std::sort(m_allChatIds.begin(), m_allChatIds.end(), [this](qint64 a, qint64 b) {
         const QJsonObject ca = m_client->chatObject(a);
         const QJsonObject cb = m_client->chatObject(b);
         qint64 oa = 0, ob = 0;
@@ -269,6 +305,12 @@ void ChatListModel::resort()
         }
         return oa > ob;
     });
+    if (!m_filter.trimmed().isEmpty()) {
+        m_chatIds = filteredIds();
+        emit layoutChanged();
+        return;
+    }
+    m_chatIds = m_allChatIds;
     QModelIndexList newIndexes;
     for (const QModelIndex &oldIdx : oldIndexes) {
         const int oldRow = oldIdx.row();

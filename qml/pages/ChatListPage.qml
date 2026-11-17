@@ -22,15 +22,9 @@ Page {
             SearchField {
                 id: searchField
                 width: parent.width
-                placeholderText: "Buscar chats y contactos"
-                EnterKey.iconSource: "image://theme/icon-m-search"
-                EnterKey.onClicked: {
-                    pageStack.push(Qt.resolvedUrl("SearchPage.qml"), { query: text })
-                }
-                onTextChanged: {
-                    if (text.length === 0)
-                        tg.clearSearch()
-                }
+                placeholderText: "Filtrar chats"
+                EnterKey.enabled: false
+                onTextChanged: tg.filterChatList(text)
             }
             Flow {
                 id: folderTabs
@@ -141,8 +135,17 @@ Page {
                 onClicked: pageStack.push(Qt.resolvedUrl("NewChatPage.qml"))
             }
             MenuItem {
+                text: "Buscar usuarios y grupos"
+                onClicked: pageStack.push(Qt.resolvedUrl("SearchPage.qml"))
+            }
+            MenuItem {
                 text: "Mensajes guardados"
                 onClicked: tg.createSavedMessagesChat()
+            }
+            MenuItem {
+                text: "Marcar todo como leído"
+                visible: tg.totalUnread > 0
+                onClicked: tg.markAllChatsAsRead()
             }
         }
 
@@ -286,11 +289,7 @@ Page {
                 }
                 MenuItem {
                     text: "Marcar como leído"
-                    onClicked: {
-                        tg.openChat(model.chatId)
-                        tg.markAsRead()
-                        tg.closeChat()
-                    }
+                    onClicked: tg.markChatAsRead(model.chatId)
                 }
                 MenuItem {
                     text: "Marcar como no leído"

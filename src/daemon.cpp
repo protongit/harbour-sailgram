@@ -110,6 +110,12 @@ public slots:
             switchHandler(index);
     }
 
+    void TestNotification()
+    {
+        publishNotification(0, QStringLiteral("Sailgram"),
+                            QStringLiteral("Las notificaciones del sistema funcionan correctamente."));
+    }
+
     void ReloadClient()
     {
         if (reloadHandler)
@@ -164,16 +170,21 @@ private:
                              QDBusConnection::sessionBus());
         QVariantMap hints;
         hints.insert(QStringLiteral("category"), QStringLiteral("x-nemo.messaging.im"));
+        hints.insert(QStringLiteral("x-nemo-owner"), QStringLiteral("harbour-sailgram"));
         hints.insert(QStringLiteral("x-nemo-preview-summary"), title);
         hints.insert(QStringLiteral("x-nemo-preview-body"), text);
+        hints.insert(QStringLiteral("x-nemo-item-count"), int(1));
         hints.insert(QStringLiteral("x-nemo-feedback"), QStringLiteral("chat"));
+        hints.insert(QStringLiteral("urgency"), int(1)); // normal
+        QStringList actions;
+        actions << QStringLiteral("default") << QStringLiteral("Abrir");
         QList<QVariant> args;
         args << QStringLiteral("Sailgram")          // app_name
              << uint(0)                              // replaces_id
-             << QStringLiteral("harbour-sailgram")   // app_icon
+             << QStringLiteral("/usr/share/icons/hicolor/86x86/apps/harbour-sailgram.png")
              << title                                // summary
              << text                                 // body
-             << QStringList()                        // actions
+             << actions                              // actions (single QStringList!)
              << hints                                // hints
              << int(0);                              // expire_timeout
         QDBusReply<uint> reply = notif.callWithArgumentList(QDBus::Block, QStringLiteral("Notify"), args);

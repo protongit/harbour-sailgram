@@ -60,6 +60,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
     Q_PROPERTY(qint64 pinnedMessageId READ pinnedMessageId NOTIFY pinnedMessageChanged)
     Q_PROPERTY(QString pinnedMessageText READ pinnedMessageText NOTIFY pinnedMessageChanged)
+    Q_PROPERTY(qint64 firstUnreadMessageId READ firstUnreadMessageId NOTIFY firstUnreadChanged)
     Q_PROPERTY(qint64 currentChatReplyTo READ currentChatReplyTo NOTIFY currentChatReplyToChanged)
     Q_PROPERTY(int currentTopicId READ currentTopicId NOTIFY currentTopicChanged)
     Q_PROPERTY(QString currentTopicName READ currentTopicName NOTIFY currentTopicChanged)
@@ -114,6 +115,9 @@ public:
     QString currentChatDraft() const;
     qint64 pinnedMessageId() const { return m_pinnedMessageId; }
     QString pinnedMessageText() const { return m_pinnedMessageText; }
+    qint64 firstUnreadMessageId() const { return m_firstUnreadMessageId; }
+    bool isMessageUnread(const QJsonObject &message) const;
+    void updateFirstUnread();
     qint64 currentChatReplyTo() const { return m_replyToId; }
     int currentTopicId() const { return m_currentTopicId; }
     QString currentTopicName() const { return m_currentTopicName; }
@@ -143,10 +147,14 @@ public:
 
     // ---- chats ----
     Q_INVOKABLE void loadMoreChats();
+    Q_INVOKABLE void filterChatList(const QString &text);
     Q_INVOKABLE void openChat(qint64 chatId);
     Q_INVOKABLE void closeChat();
     Q_INVOKABLE void loadOlderMessages();
     Q_INVOKABLE void markAsRead();
+    Q_INVOKABLE void markChatAsRead(qint64 chatId);
+    Q_INVOKABLE void markAllChatsAsRead();
+    Q_INVOKABLE void markMessagesRead(const QVariantList &messageIds);
     Q_INVOKABLE void setTyping();
     Q_INVOKABLE void setReplyTo(qint64 messageId);
     Q_INVOKABLE void saveDraft(const QString &text);
@@ -198,6 +206,10 @@ public:
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
     Q_INVOKABLE void sendSticker(const QString &fileIdOrPath);
     Q_INVOKABLE void sendLocation(double lat, double lon);
+    Q_INVOKABLE void sendLiveLocation(double lat, double lon, int period);
+    Q_INVOKABLE void updateLiveLocation(double lat, double lon);
+    Q_INVOKABLE void stopLiveLocation();
+    Q_INVOKABLE void reactToStory(qint64 chatId, int storyId, const QString &emoji);
     Q_INVOKABLE void sendContact(const QString &phone, const QString &firstName, const QString &lastName);
     Q_INVOKABLE void sendPoll(const QString &question, const QVariantList &options, bool anonymous, bool multipleChoice, bool quiz, int correctOption);
     Q_INVOKABLE void sendAlbum(const QVariantList &paths, const QString &caption);
@@ -256,6 +268,7 @@ public:
     Q_INVOKABLE QString localApiId() const;
     Q_INVOKABLE QString localApiHash() const;
     Q_INVOKABLE void reloadCredentials();
+    Q_INVOKABLE void testNotification();
     void clearTdlibData();
     Q_INVOKABLE void setLanguage(const QString &languageCode);
     Q_INVOKABLE void setNotificationSettings(qint64 chatId, bool mute, int muteFor);
@@ -375,6 +388,7 @@ signals:
     void inlineResultsReady(const QString &queryId, const QVariantList &results);
     void scheduledMessagesLoaded();
     void pinnedMessageChanged();
+    void firstUnreadChanged();
     void chatOpenedFromLink(qint64 chatId, qint64 messageId);
     void contactsImported(int count);
     void transportReady();
@@ -443,6 +457,8 @@ private:
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
     QSet<quint64> m_silentExtras;
     int m_autoFill;
+    bool m_parametersSent;
+    bool m_keySent;
 
     QString m_authState;
     QString m_authInfo;
@@ -485,11 +501,14 @@ private:
     bool m_loadingHistory;
     bool m_hasMoreHistory;
     qint64 m_replyToId;
+    qint64 m_liveLocationMessageId;
+    int m_liveLocationPeriod;
     int m_currentTopicId;
     QString m_currentTopicName;
     QHash<int, QJsonObject> m_forumTopics;
     qint64 m_pinnedMessageId;
     QString m_pinnedMessageText;
+    qint64 m_firstUnreadMessageId;
     QString m_typingText;
     QVariantList m_botKeyboard;
     QString m_botKeyboardPlaceholder;

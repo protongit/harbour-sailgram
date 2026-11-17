@@ -123,7 +123,7 @@ ApplicationWindow {
     Notification {
         id: messengerNotification
         category: "x-nemo.messaging.im"
-        appIcon: "harbour-sailgram"
+        appIcon: "/usr/share/icons/hicolor/86x86/apps/harbour-sailgram.png"
         appName: "Sailgram"
         urgency: Notification.Normal
         onClicked: {

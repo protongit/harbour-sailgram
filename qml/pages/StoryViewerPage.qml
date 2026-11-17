@@ -12,6 +12,7 @@ Page {
     property var stories: []
     property int currentIndex: 0
     property bool loading: true
+    property string myReaction: ""
 
     readonly property var current: stories.length > 0 && currentIndex < stories.length ? stories[currentIndex] : ({})
 
@@ -118,6 +119,52 @@ Page {
                 font.pixelSize: Theme.fontSizeSmall
                 anchors.verticalCenter: parent.verticalCenter
             }
+        }
+
+        // reactions
+        Row {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.paddingLarge * 3
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: Theme.paddingLarge
+            Repeater {
+                model: ["👍", "❤️", "🔥", "😂"]
+                delegate: BackgroundItem {
+                    width: Theme.itemSizeSmall
+                    height: Theme.itemSizeSmall
+                    property bool chosen: viewerPage.myReaction === modelData
+                                            || (viewerPage.current.chosenReaction || "") === modelData
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: parent.width - Theme.paddingSmall
+                        height: width
+                        radius: width / 2
+                        color: chosen ? Theme.rgba(Theme.highlightColor, 0.35) : Theme.rgba("black", 0.25)
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        text: modelData
+                        font.pixelSize: Theme.fontSizeLarge
+                    }
+                    onClicked: {
+                        viewerPage.myReaction = modelData
+                        tg.reactToStory(viewerPage.chatId, viewerPage.current.id, modelData)
+                    }
+                }
+            }
+        }
+
+        Label {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.paddingLarge * 2
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.horizontalPageMargin
+            visible: (viewerPage.current.reactionCount || 0) > 0
+            text: "❤ " + (viewerPage.current.reactionCount || 0)
+            color: "white"
+            style: Text.Outline
+            styleColor: Theme.rgba("black", 0.6)
+            font.pixelSize: Theme.fontSizeSmall
         }
 
         // caption

@@ -46,12 +46,18 @@ public:
     void resort();
     void notifyFileChanged();
 
+    void setFilter(const QString &text);
+
     Q_INVOKABLE qint64 chatIdAt(int row) const;
 
 private:
     int rowOf(qint64 chatId) const;
+    QVector<qint64> filteredIds() const;
+    void reapplyFilter();
     TelegramClient *m_client;
-    QVector<qint64> m_chatIds; // sorted by position order, descending
+    QVector<qint64> m_allChatIds; // sorted by position order, descending
+    QVector<qint64> m_chatIds;    // visible (filtered) ids
+    QString m_filter;
 };
 
 #endif // CHATLISTMODEL_H
