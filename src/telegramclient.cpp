@@ -4157,6 +4157,13 @@ void TelegramClient::applySnapshot(const QJsonObject &snapshot)
             << "users, ready in" << (QDateTime::currentMSecsSinceEpoch() - m_startedAtMs) << "ms";
 }
 
+QString TelegramClient::takePendingOpenChat()
+{
+    if (!m_proxyMode)
+        return QString();
+    return static_cast<DBusTdJsonClient*>(m_td)->takePendingOpenChat();
+}
+
 void TelegramClient::requestSnapshot()
 {
     if (!m_proxyMode) {
@@ -4175,6 +4182,17 @@ bool TelegramClient::currentChatIsForum() const
         return false;
     const qint64 gid = type.value(QStringLiteral("supergroup_id")).toVariant().toLongLong();
     return m_supergroups.value(gid).value(QStringLiteral("is_forum")).toBool();
+}
+
+QString TelegramClient::version() const
+{
+    return QString::fromLatin1(APP_VERSION);
+}
+
+QString TelegramClient::tdlibVersion() const
+{
+    const QString v = m_options.value(QStringLiteral("version")).value(QStringLiteral("value")).toString();
+    return v.isEmpty() ? QStringLiteral("—") : v;
 }
 
 QString TelegramClient::myName() const

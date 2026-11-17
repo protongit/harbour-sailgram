@@ -163,7 +163,11 @@ Verificación final v0.2.3 en dispositivo:
 [readtest] PASS: viewMessages accepted
 [calltest] PASS: call error state: "USER_ID_INVALID"   (señalización createCall llega a TDLib)
 [voicetest] PASS: voice note sent                       (OGG/Opus grabado y enviado)
-snapshot applied: 112 chats, 90 users, ready in 260 ms  (caché de arranque)
+Notif: TestNotification → method return; OpenChat → TakePendingOpenChat = "64271511";
+       MarkChatRead → "markChatAsRead ... OK"
+snapshot applied: 117 chats, 183 users, ready in 282 ms (caché de arranque)
+$ harbour-sailgram --version
+Sailgram 0.3.2
 TestNotification: method return (publicada, sin errores)
 app.log: DBusTdJsonClient: connected to sailgramd / authState: "ready"
 GetStatus: running auth=ready conn=ready account=0

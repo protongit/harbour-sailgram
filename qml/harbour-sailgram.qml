@@ -73,6 +73,18 @@ ApplicationWindow {
         if (applicationActive) {
             messengerNotification.close()
             shareCheckTimer.restart()
+            openChatTimer.restart()
+        }
+    }
+
+    function checkPendingOpenChat() {
+        if (tg.authState !== "ready")
+            return
+        var id = tg.takePendingOpenChat()
+        if (id !== "" && id !== "0") {
+            var current = pageStack.currentPage
+            if (!current || current.objectName !== "ChatPage")
+                pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: Number(id) })
         }
     }
 
@@ -86,13 +98,16 @@ ApplicationWindow {
     }
 
     Timer { id: shareCheckTimer; interval: 1200; onTriggered: app.checkPendingShare() }
+    Timer { id: openChatTimer; interval: 1200; onTriggered: app.checkPendingOpenChat() }
 
     Connections {
         target: tg
         onAuthStateChanged: {
             navTimer.restart()
-            if (tg.authState === "ready")
+            if (tg.authState === "ready") {
                 shareCheckTimer.restart()
+                openChatTimer.restart()
+            }
         }
         onNotificationRequested: {
             messengerNotification.summary = title

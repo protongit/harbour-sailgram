@@ -1,5 +1,10 @@
 TARGET = harbour-sailgram
 
+# Version comes from the VERSION file (kept in sync with the RPM spec).
+APP_VERSION = $$system(cat $$PWD/VERSION 2>/dev/null)
+isEmpty(APP_VERSION): APP_VERSION = 0.0.0
+DEFINES += APP_VERSION=\\\"$$APP_VERSION\\\"
+
 CONFIG += sailfishapp
 CONFIG += c++11 link_pkgconfig
 QT += quick network dbus multimedia

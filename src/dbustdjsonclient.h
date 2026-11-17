@@ -32,6 +32,7 @@ public:
     void reloadClient();
     void testNotification();
     QJsonObject snapshot();
+    QString takePendingOpenChat();
     QVariantMap takePendingShare();
 
 private slots:

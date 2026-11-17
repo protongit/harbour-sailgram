@@ -141,7 +141,8 @@ public:
     int totalUnreadMuted() const { return m_totalUnreadMuted; }
     bool useTestDc() const { return m_useTestDc; }
     void setUseTestDc(bool v);
-    QString version() const { return QStringLiteral("0.1.0"); }
+    QString version() const;
+    Q_INVOKABLE QString tdlibVersion() const;
     bool proxyMode() const { return m_proxyMode; }
     bool callActive() const { return m_callId != 0; }
     int callId() const { return m_callId; }
@@ -399,6 +400,7 @@ public:
     QJsonObject snapshotJson() const;
     void applySnapshot(const QJsonObject &snapshot);
     Q_INVOKABLE void requestSnapshot();
+    Q_INVOKABLE QString takePendingOpenChat();
     void ensureCredentialsFresh();
 
 signals:

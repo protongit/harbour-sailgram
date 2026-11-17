@@ -15,6 +15,8 @@
 #include <QTextStream>
 #include <QDateTime>
 #include <QProcess>
+#include <QDataStream>
+#include <QIODevice>
 #include <QTimer>
 #include <QDebug>
 #include <functional>
@@ -38,6 +40,20 @@ static void daemonLogHandler(QtMsgType type, const QMessageLogContext &context, 
            << msg << '\n';
     }
     fprintf(stderr, "%s\n", qPrintable(msg));
+}
+
+static QString encodeRemoteAction(const QString &service, const QString &path,
+                                  const QString &iface, const QString &method,
+                                  const QVariantList &arguments)
+{
+    QString s = service + QLatin1Char(' ') + path + QLatin1Char(' ') + iface + QLatin1Char(' ') + method;
+    for (const QVariant &arg : arguments) {
+        QByteArray buffer;
+        QDataStream stream(&buffer, QIODevice::WriteOnly);
+        stream << arg;
+        s += QLatin1Char(' ') + QString::fromLatin1(buffer.toBase64());
+    }
+    return s;
 }
 
 class TdDBusAdapter : public QObject
@@ -132,6 +148,28 @@ public slots:
             reloadHandler();
     }
 
+    void OpenChat(const QString &chatId)
+    {
+        m_pendingOpenChat = chatId;
+        QProcess::startDetached(QStringLiteral("/usr/bin/invoker"),
+                                QStringList() << QStringLiteral("--single-instance")
+                                              << QStringLiteral("--type=silica-qt5")
+                                              << QStringLiteral("/usr/bin/harbour-sailgram"));
+    }
+
+    QString TakePendingOpenChat()
+    {
+        const QString chatId = m_pendingOpenChat;
+        m_pendingOpenChat.clear();
+        return chatId;
+    }
+
+    void MarkChatRead(const QString &chatId)
+    {
+        if (m_client)
+            m_client->markChatAsRead(chatId.toLongLong());
+    }
+
     QString GetSnapshot()
     {
         if (!m_client)
@@ -197,7 +235,23 @@ private:
         if (!avatar.isEmpty())
             hints.insert(QStringLiteral("image-path"), QStringLiteral("file://") + avatar);
         QStringList actions;
-        actions << QStringLiteral("default") << QStringLiteral("Abrir");
+        actions << QStringLiteral("default") << QStringLiteral("Abrir")
+                << QStringLiteral("reply") << QStringLiteral("Responder")
+                << QStringLiteral("mark_read") << QStringLiteral("Marcar leído");
+
+        const QString chatIdStr = QString::number(chatId);
+        const QString service = QStringLiteral("org.hensip.sailgram");
+        const QString path = QStringLiteral("/org/hensip/sailgram");
+        const QString iface = QStringLiteral("org.hensip.sailgram.Td");
+        hints.insert(QStringLiteral("x-nemo-remote-action-default"),
+                     encodeRemoteAction(service, path, iface, QStringLiteral("OpenChat"), QVariantList() << chatIdStr));
+        hints.insert(QStringLiteral("x-nemo-remote-action-reply"),
+                     encodeRemoteAction(service, path, iface, QStringLiteral("OpenChat"), QVariantList() << chatIdStr));
+        hints.insert(QStringLiteral("x-nemo-remote-action-icon-reply"), QStringLiteral("icon-m-message-reply"));
+        hints.insert(QStringLiteral("x-nemo-remote-action-mark_read"),
+                     encodeRemoteAction(service, path, iface, QStringLiteral("MarkChatRead"), QVariantList() << chatIdStr));
+        hints.insert(QStringLiteral("x-nemo-remote-action-icon-mark_read"), QStringLiteral("icon-m-accept"));
+
         QList<QVariant> args;
         args << QStringLiteral("Sailgram")          // app_name
              << uint(0)                              // replaces_id
@@ -215,6 +269,7 @@ private:
     }
 
     TelegramClient *m_client;
+    QString m_pendingOpenChat;
     qint64 m_uiOpenChat;
     bool m_uiActive;
     uint m_lastNotifId;

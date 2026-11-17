@@ -136,7 +136,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 ## Sistema
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Notificaciones del sistema | ✅ | Daemon (freedesktop Notify + x-nemo hints, avatar del remitente, acción al pulsar) y Nemo Notifications; botón de prueba |
+| Notificaciones del sistema | ✅ | Notificaciones expandibles: avatar del remitente y acciones **Abrir / Responder / Marcar leído** (acciones remotas D-Bus); botón de prueba |
 | Arranque rápido (caché) | ✅ | Snapshot del daemon: 112 chats + 90 usuarios en una llamada (260 ms medidos) |
 | Notificaciones en segundo plano | ✅ | sailgramd (systemd user + D-Bus), TDLib siempre activo |
 | Cover con no leídos | ✅ | |
@@ -155,7 +155,8 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Mensajes guardados | ✅ | |
 | Saltar al mensaje citado | ✅ | Pulsar la respuesta lleva al mensaje de origen |
 | Foros (temas de supergrupos) | ✅ | Lista de temas, crear/renombrar/borrar/fijar, chat por tema |
-| Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje |
+| Mensaje fijado (banner) | ✅ | getChatPinnedMessage + salto al mensaje, máximo 2 líneas |
+| Versión en ajustes | ✅ | Sailgram y TDLib leídas en tiempo de ejecución (VERSION ↔ spec) |
 | Copiar enlace de mensaje | ✅ | getMessageLink |
 | Autoeliminación de mensajes | ✅ | Temporizador por chat (24h/7d/1mes) |
 ## Limitaciones conocidas (justificadas)

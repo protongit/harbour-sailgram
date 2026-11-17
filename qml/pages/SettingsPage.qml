@@ -150,10 +150,19 @@ Page {
                 chevron: true
                 onClicked: pageStack.push(Qt.resolvedUrl("ArchivePage.qml"))
             }
+            DetailItem {
+                label: "Versión"
+                value: tg.version
+            }
+            DetailItem {
+                label: "Biblioteca TDLib"
+                value: tg.tdlibVersion()
+            }
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
-                text: "Sailgram " + tg.version + " · TDLib\nCliente no oficial basado en la biblioteca oficial de Telegram."
+                text: "Sailgram " + tg.version + " · TDLib " + tg.tdlibVersion()
+                      + "\nCliente no oficial basado en la biblioteca oficial de Telegram."
                 wrapMode: Text.Wrap
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall

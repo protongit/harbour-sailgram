@@ -20,12 +20,14 @@ Page {
     property int livePendingPeriod: 0
     property bool liveActive: false
     property bool unreadJumpPending: true
+    property bool unreadJumpRequested: false
     readonly property bool isForum: tg.currentChatIsForum
     property alias messageList: messageList
 
     onStatusChanged: {
         if (status === PageStatus.Active && chatId !== 0) {
             chatPage.unreadJumpPending = true
+            chatPage.unreadJumpRequested = false
             unreadFallbackTimer.restart()
             tg.openChat(chatId)
             if (composer.text === "" && tg.currentChatDraft !== "")
@@ -328,7 +330,13 @@ Page {
                 readTimer.restart()
                 return
             }
-            return // wait until the unread message is loaded
+            // Not loaded yet: fetch the history around the first unread message.
+            if (!chatPage.unreadJumpRequested) {
+                chatPage.unreadJumpRequested = true
+                tg.jumpToMessage(tg.firstUnreadMessageId)
+                retryJumpTimer.restart()
+            }
+            return
         }
         messageList.positionViewAtBeginning()
         chatPage.unreadJumpPending = false
@@ -357,6 +365,14 @@ Page {
             tg.markMessagesRead(ids)
     }
 
+    Timer {
+        id: retryJumpTimer
+        interval: 600
+        onTriggered: {
+            chatPage.unreadJumpRequested = false
+            chatPage.tryJumpToUnread()
+        }
+    }
     Timer { id: readTimer; interval: 500; onTriggered: chatPage.markVisibleRead() }
     Timer {
         id: readSweep

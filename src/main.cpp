@@ -388,6 +388,11 @@ int main(int argc, char *argv[])
             return aApp.exec();
         }
 
+        if (qstrcmp(argv[i], "--version") == 0) {
+            fprintf(stdout, "Sailgram %s\n", APP_VERSION);
+            return 0;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

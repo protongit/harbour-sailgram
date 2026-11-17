@@ -143,6 +143,14 @@ void DBusTdJsonClient::switchAccount(int index)
         m_iface->asyncCall(QStringLiteral("SwitchAccount"), index);
 }
 
+QString DBusTdJsonClient::takePendingOpenChat()
+{
+    if (!m_iface)
+        return QString();
+    QDBusReply<QString> reply = m_iface->call(QStringLiteral("TakePendingOpenChat"));
+    return reply.isValid() ? reply.value() : QString();
+}
+
 QJsonObject DBusTdJsonClient::snapshot()
 {
     if (!m_iface)
