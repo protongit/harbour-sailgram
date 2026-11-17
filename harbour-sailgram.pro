@@ -8,7 +8,9 @@ PKGCONFIG += sailfishapp
 
 # TDLib: built for the target and installed into its /usr/lib64 + /usr/include
 # (see scripts/build-tdlib.sh). The shared library is bundled with the app.
-LIBS += -ltdjson
+# rlottie: Lottie renderer for animated TGS stickers (also bundled).
+LIBS += -ltdjson -lrlottie -lz
+INCLUDEPATH += /usr/include/rlottie
 
 SOURCES += \
     src/main.cpp \
@@ -20,7 +22,8 @@ SOURCES += \
     src/userlistmodel.cpp \
     src/qrimageprovider.cpp \
     src/qrcodegen.cpp \
-    src/voicerecorder.cpp
+    src/voicerecorder.cpp \
+    src/lottieimageprovider.cpp
 
 HEADERS += \
     src/tdjsonclient.h \
@@ -31,7 +34,8 @@ HEADERS += \
     src/userlistmodel.h \
     src/qrimageprovider.h \
     src/qrcodegen.hpp \
-    src/voicerecorder.h
+    src/voicerecorder.h \
+    src/lottieimageprovider.h
 
 DISTFILES += \
     qml/harbour-sailgram.qml \

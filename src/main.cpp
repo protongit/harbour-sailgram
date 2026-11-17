@@ -16,6 +16,7 @@
 #include "telegramclient.h"
 #include "qrimageprovider.h"
 #include "voicerecorder.h"
+#include "lottieimageprovider.h"
 
 // In local (no-daemon) mode the UI itself serves the share D-Bus interface
 // so other apps can share content to Sailgram.
@@ -77,6 +78,7 @@ int main(int argc, char *argv[])
             TelegramClient client;
             view.rootContext()->setContextProperty(QStringLiteral("tg"), &client);
             view.engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
+            view.engine()->addImageProvider(QStringLiteral("lottie"), new LottieImageProvider);
             const QString qmlRoot = SailfishApp::pathTo(QStringLiteral("qml")).toLocalFile();
             QDirIterator it(qmlRoot, QStringList() << QStringLiteral("*.qml"),
                             QDir::Files, QDirIterator::Subdirectories);
@@ -105,6 +107,7 @@ int main(int argc, char *argv[])
     TelegramClient client;
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);
     view->engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
+    view->engine()->addImageProvider(QStringLiteral("lottie"), new LottieImageProvider);
 
     static LocalShareAdapter *shareAdapter = nullptr;
     QObject::connect(&client, &TelegramClient::transportReady, [&client]() {

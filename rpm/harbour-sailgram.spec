@@ -16,7 +16,7 @@ BuildRequires:  desktop-file-utils
 
 # Bundled TDLib (private library)
 %define __provides_exclude_from ^(%{_datadir}/%{name}/(lib|QtContacts)/.*|/usr/lib64/nemo-transferengine/plugins/sharing/libsailgramshareplugin\\.so)$
-%define __requires_exclude ^libtdjson\\.so.*$
+%define __requires_exclude ^(libtdjson|librlottie)\\.so.*$
 
 %description
 Sailgram is a Telegram client for Sailfish OS built on TDLib, the official
@@ -63,10 +63,12 @@ desktop-file-install --delete-original       \
   --dir %{buildroot}%{_datadir}/applications             \
    %{buildroot}%{_datadir}/applications/*.desktop
 
-# Bundle TDLib shared library (installed into the target by scripts/build-tdlib.sh)
+# Bundle TDLib + rlottie shared libraries (installed into the target by scripts)
 mkdir -p %{buildroot}%{_datadir}/%{name}/lib
 cp -a %{_libdir}/libtdjson.so* %{buildroot}%{_datadir}/%{name}/lib/
+cp -a %{_libdir}/librlottie.so* %{buildroot}%{_datadir}/%{name}/lib/
 %{__strip} --strip-unneeded %{buildroot}%{_datadir}/%{name}/lib/libtdjson.so* || :
+%{__strip} --strip-unneeded %{buildroot}%{_datadir}/%{name}/lib/librlottie.so* || :
 
 %files
 %defattr(-,root,root,-)

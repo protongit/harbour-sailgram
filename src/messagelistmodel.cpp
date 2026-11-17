@@ -457,7 +457,7 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
     case StickerFormatRole: {
         const QString fmt = content.value(QStringLiteral("sticker")).toObject()
                 .value(QStringLiteral("format")).toObject().value(QStringLiteral("@type")).toString();
-        if (fmt == QLatin1String("stickerFormatWebm") && mainFileId)
+        if ((fmt == QLatin1String("stickerFormatWebm") || fmt == QLatin1String("stickerFormatTgs")) && mainFileId)
             m_client->ensureFileDownloaded(mainFileId, 2);
         return fmt;
     }

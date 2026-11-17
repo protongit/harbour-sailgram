@@ -468,7 +468,7 @@ Item {
             width: Math.min(192, delegate.maxBubbleWidth - 2 * Theme.paddingMedium)
             height: width
 
-            // Video stickers (WebM) play inline; Lottie (TGS) shows thumbnail.
+            // Video stickers (WebM) play inline.
             Video {
                 anchors.fill: parent
                 visible: model.stickerFormat === "stickerFormatWebm" && model.localIsComplete
@@ -478,21 +478,37 @@ Item {
                 fillMode: VideoOutput.PreserveAspectFit
                 onStopped: if (visible) play()
             }
+
+            // Animated Lottie stickers (TGS) rendered with rlottie.
+            Item {
+                id: tgsAnim
+                anchors.fill: parent
+                visible: model.stickerFormat === "stickerFormatTgs" && model.localIsComplete
+                property var meta: visible ? tg.lottieInfo(model.filePath) : ({})
+                property int frame: 0
+                Image {
+                    anchors.fill: parent
+                    cache: false
+                    asynchronous: true
+                    source: tgsAnim.visible ? "image://lottie/" + encodeURIComponent(model.filePath) + "|" + tgsAnim.frame + "|192" : ""
+                    fillMode: Image.PreserveAspectFit
+                }
+                Timer {
+                    interval: Math.max(16, Math.round(1000 / (tgsAnim.meta.fps || 30)))
+                    running: tgsAnim.visible && (tgsAnim.meta.frames || 0) > 0
+                    repeat: true
+                    onTriggered: tgsAnim.frame = (tgsAnim.frame + 1) % tgsAnim.meta.frames
+                }
+            }
+
+            // Static stickers (WebP) and fallbacks.
             Image {
                 anchors.fill: parent
-                visible: model.stickerFormat !== "stickerFormatWebm" || !model.localIsComplete
+                visible: (model.stickerFormat !== "stickerFormatWebm" && model.stickerFormat !== "stickerFormatTgs") || !model.localIsComplete
                 source: model.thumbPath !== "" ? "file://" + model.thumbPath
                        : (model.filePath !== "" && model.stickerFormat !== "stickerFormatTgs" ? "file://" + model.filePath : "")
                 fillMode: Image.PreserveAspectFit
                 smooth: true
-            }
-            Label {
-                anchors.bottom: parent.bottom
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: model.stickerFormat === "stickerFormatTgs"
-                text: model.stickerEmoji + " (animado)"
-                color: Theme.secondaryColor
-                font.pixelSize: Theme.fontSizeExtraSmall
             }
         }
     }

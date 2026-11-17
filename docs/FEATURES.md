@@ -64,7 +64,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Notas de voz (grabar/enviar/reproducir) | ✅ | AudioRecorder |
 | Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
-| Stickers | 🔶 | Estáticos ✅, vídeo WebM se reproduce ✅; TGS (Lottie) se muestra como thumbnail (falta renderizador Lottie) |
+| Stickers | ✅ | Estáticos WebP, vídeo WebM y animados TGS (Lottie vía rlottie) |
 | Ubicación (enviar/ver) | ✅ | PositionSource; abrir en mapa externo |
 | Compartir contacto | ✅ | |
 | Encuestas (crear/votar/cerrar) | ✅ | Regulares, multirrespuesta y quiz con respuesta correcta |
@@ -161,6 +161,5 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 |---|---|
 | Llamadas de voz/vídeo y videollamadas grupales | Requieren **tgcalls** (WebRTC). Sailfish OS no incluye WebRTC y su compilación para aarch64-meego (depot_tools + gn + ninja, varios GB) no es viable en este entorno. TDLib gestiona la señalización pero no el medio. Los mensajes de llamada se muestran correctamente. |
 | Iniciar chats secretos | Limitación de **TDLib**: `createSecretChat` solo abre chats secretos existentes; la iniciación requiere el protocolo de clientes oficiales. Sailgram los recibe y usa (use_secret_chats=true). |
-| Stickers animados TGS (Lottie) | Requiere un renderizador Lottie; se muestra el thumbnail estático. Los stickers de vídeo (WebM) sí se reproducen. |
 | Compras Premium/Stars/regalos | Requieren proveedores de pago (Google Play/App Store/Fragment) no disponibles en Sailfish. Se muestra el contenido relacionado. |
 | Cuentas de prueba 99966 (test DC) | **Telegram las desactivó en enero de 2026** (tdlib/td#3083). El self-test usa modo conexión, cuenta real o bot token. |

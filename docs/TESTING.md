@@ -1,7 +1,7 @@
 # Verificación y pruebas — Sailgram
 
 Dispositivo: Jolla Phone (Sailfish OS 5.2.0.22, aarch64), `defaultuser@192.0.2.1`.
-Target SDK: `SailfishOS-5.1.0.11-aarch64`. TDLib 1.8.70 (commit `03220f6b`).
+Target SDK: `SailfishOS-5.1.0.11-aarch64`. TDLib 1.8.70 (commit `03220f6b`), rlottie 0.2 (commit `ea06d2f`).
 
 ## 1. Compilación
 
@@ -36,6 +36,7 @@ el handshake MTProto, `connectionStateReady`, la API síncrona
 [selftest] authState=waitPhoneNumber
 [selftest] connectionState=connecting
 [selftest] connectionState=ready
+[selftest] rlottie render OK (31 frames, 64x64)
 [selftest] MTProto connection to Telegram OK
 [selftest] getTextEntities OK (1 entities)
 [selftest] PASS: connection + auth flow ready (962 ms)

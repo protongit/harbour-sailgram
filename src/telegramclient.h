@@ -189,6 +189,7 @@ public:
     Q_INVOKABLE void deleteForumTopic(qint64 chatId, int topicId);
     Q_INVOKABLE void renameForumTopic(qint64 chatId, int topicId, const QString &name);
     Q_INVOKABLE void pinForumTopic(qint64 chatId, int topicId, bool pin);
+    Q_INVOKABLE QVariantMap lottieInfo(const QString &path);
     Q_INVOKABLE void openBotStart(const QString &username, const QString &param);
     Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);

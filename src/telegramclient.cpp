@@ -1,4 +1,8 @@
 #include "telegramclient.h"
+#include "lottieimageprovider.h"
+
+#include <QImage>
+#include <QUrl>
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -2007,6 +2011,11 @@ void TelegramClient::copyMessageLink(qint64 messageId)
             emit operationFailed(QStringLiteral("link"), resp.value(QStringLiteral("message")).toString());
         }
     });
+}
+
+QVariantMap TelegramClient::lottieInfo(const QString &path)
+{
+    return LottieImageProvider::info(path);
 }
 
 // ---------------------------------------------------------------------------
@@ -4769,6 +4778,32 @@ int TelegramClient::runSelfTest()
 
     fprintf(stderr, "[selftest] mode=%s starting TDLib (production DC)\n",
             mode == ConnectionOnly ? "connection" : mode == Bot ? "bot" : "real-account");
+
+    // rlottie render check (animated TGS stickers): render a synthetic Lottie.
+    {
+        const QString lottiePath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                + QStringLiteral("/selftest-lottie.json");
+        QFile lf(lottiePath);
+        if (lf.open(QIODevice::WriteOnly)) {
+            lf.write("{\"v\":\"5.5.7\",\"fr\":30,\"ip\":0,\"op\":30,\"w\":100,\"h\":100,"
+                     "\"layers\":[{\"ty\":4,\"ip\":0,\"op\":30,\"st\":0,\"shapes\":["
+                     "{\"ty\":\"el\",\"p\":{\"a\":0,\"k\":[50,50]},\"s\":{\"a\":0,\"k\":[50,50]}},"
+                     "{\"ty\":\"fl\",\"c\":{\"a\":0,\"k\":[1,0,0,1]},\"o\":{\"a\":0,\"k\":100}}]}]}");
+            lf.close();
+        }
+        const QVariantMap li = LottieImageProvider::info(lottiePath);
+        LottieImageProvider provider;
+        QSize sz;
+        const QImage frame = provider.requestImage(
+                QString::fromUtf8(QUrl::toPercentEncoding(lottiePath)) + QStringLiteral("|0|64"), &sz, QSize(64, 64));
+        if (li.value(QStringLiteral("frames")).toInt() > 0 && !frame.isNull()) {
+            fprintf(stderr, "[selftest] rlottie render OK (%d frames, %dx%d)\n",
+                    li.value(QStringLiteral("frames")).toInt(), frame.width(), frame.height());
+        } else {
+            fprintf(stderr, "[selftest] WARNING: rlottie render failed\n");
+        }
+    }
+
     start();
     loop.exec();
     codePoll.stop();
