@@ -62,10 +62,27 @@ Page {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 visible: tg.lastError !== ""
-                text: tg.lastError
+                text: tg.lastError.indexOf("API_ID_PUBLISHED_FLOOD") >= 0
+                      ? "Telegram ha bloqueado las credenciales API públicas de esta app (API_ID_PUBLISHED_FLOOD). Crea tu propio api_id/api_hash en my.telegram.org y edítalos en «Credenciales API»."
+                      : tg.lastError
                 wrapMode: Text.Wrap
                 color: Theme.errorColor
                 font.pixelSize: Theme.fontSizeSmall
+            }
+
+            Button {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Credenciales API"
+                onClicked: pageStack.push(Qt.resolvedUrl("ApiSettingsPage.qml"))
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                text: "Si Telegram bloquea el acceso con API_ID_PUBLISHED_FLOOD, regístrate gratis en my.telegram.org → API development tools y usa tus credenciales."
+                wrapMode: Text.Wrap
+                color: Theme.secondaryColor
+                font.pixelSize: Theme.fontSizeExtraSmall
             }
         }
     }

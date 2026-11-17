@@ -29,6 +29,7 @@ public:
     void setOpenChat(qint64 chatId);
     void setUiActive(bool active);
     void switchAccount(int index);
+    void reloadClient();
     QVariantMap takePendingShare();
 
 private slots:

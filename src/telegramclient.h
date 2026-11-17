@@ -254,6 +254,8 @@ public:
     Q_INVOKABLE void setLocalApiCredentials(const QString &apiId, const QString &apiHash);
     Q_INVOKABLE QString localApiId() const;
     Q_INVOKABLE QString localApiHash() const;
+    Q_INVOKABLE void reloadCredentials();
+    void clearTdlibData();
     Q_INVOKABLE void setLanguage(const QString &languageCode);
     Q_INVOKABLE void setNotificationSettings(qint64 chatId, bool mute, int muteFor);
     Q_INVOKABLE void setScopeNotifications(const QString &scope, bool enabled, int muteFor);
@@ -347,6 +349,7 @@ public:
     // Raw JSON channel (used by the D-Bus daemon to serve UI clients).
     void sendRawJson(const QJsonObject &obj);
     QJsonObject executeRawJson(const QJsonObject &obj);
+    void ensureCredentialsFresh();
 
 signals:
     void authStateChanged();

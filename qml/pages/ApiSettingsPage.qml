@@ -17,7 +17,7 @@ Dialog {
         Label {
             x: Theme.horizontalPageMargin
             width: parent.width - 2 * x
-            text: "Por defecto Sailgram usa el api_id público del cliente oficial de Android. Puedes usar tus propias credenciales de my.telegram.org. Requiere reiniciar la aplicación."
+            text: "Usa tus propias credenciales de my.telegram.org (API development tools). El api_id público de los clientes oficiales es bloqueado por Telegram para apps de terceros (API_ID_PUBLISHED_FLOOD). Guardar reinicia la conexión y borra la sesión local no iniciada."
             wrapMode: Text.Wrap
             color: Theme.secondaryColor
             font.pixelSize: Theme.fontSizeSmall
@@ -42,5 +42,6 @@ Dialog {
 
     onAccepted: {
         tg.setLocalApiCredentials(apiIdField.text, apiHashField.text)
+        tg.reloadCredentials()
     }
 }

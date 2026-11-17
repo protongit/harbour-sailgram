@@ -67,6 +67,7 @@ public:
     }
 
     std::function<void(int)> switchHandler;
+    std::function<void()> reloadHandler;
 
 public slots:
     void Send(const QString &json)
@@ -107,6 +108,12 @@ public slots:
         m_uiOpenChat = 0;
         if (switchHandler)
             switchHandler(index);
+    }
+
+    void ReloadClient()
+    {
+        if (reloadHandler)
+            reloadHandler();
     }
 
     void Share(const QVariantMap &config)
@@ -207,6 +214,20 @@ int main(int argc, char *argv[])
     adapter.setClient(client);
     adapter.switchHandler = [&adapter, &client](int index) {
         qInfo() << "sailgramd: switching to account" << index;
+        if (client) {
+            client->deleteLater();
+            client = nullptr;
+        }
+        TelegramClient *fresh = new TelegramClient();
+        fresh->setDaemonMode(true);
+        fresh->setAccountIndex(index);
+        client = fresh;
+        adapter.setClient(fresh);
+        QTimer::singleShot(0, [fresh]() { fresh->start(); });
+    };
+    adapter.reloadHandler = [&adapter, &client]() {
+        qInfo() << "sailgramd: reloading client (API credentials changed)";
+        const int index = client ? client->accountIndex() : 0;
         if (client) {
             client->deleteLater();
             client = nullptr;

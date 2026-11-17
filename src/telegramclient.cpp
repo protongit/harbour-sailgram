@@ -22,11 +22,12 @@
 
 #include <algorithm>
 
-// Default API credentials: the public ones from the official Telegram Android
-// client (TelegramMessenger/Telegram-Android, BuildVars.java). Users may
-// override them with their own from https://my.telegram.org in Settings.
-static const int kDefaultApiId = 4;
-static const char *kDefaultApiHash = "014b35b6184100b085b0d0572f9b5103";
+// Default API credentials. Telegram blocks the official mobile apps' published
+// api_id (API_ID_PUBLISHED_FLOOD) for third-party clients, so we use the public
+// Telegram Desktop ones as a fallback. Users should register their own at
+// https://my.telegram.org and enter them in Settings → Credenciales API.
+static const int kDefaultApiId = 2040;
+static const char *kDefaultApiHash = "b18441a1ff607e10a989891a5462e627";
 
 TelegramClient::TelegramClient(QObject *parent)
     : QObject(parent)
@@ -329,6 +330,7 @@ void TelegramClient::start()
         }
     }
     if (!m_td) {
+        ensureCredentialsFresh();
         TdJsonClient *local = new TdJsonClient(this);
         local->startClient();
         m_td = local;
@@ -351,7 +353,6 @@ void TelegramClient::start()
             emit transportReady();
         }
     });
-
     // TDLib will send updateAuthorizationState(waitTdlibParameters).
     // Nudge it in case the update was emitted before connections were ready.
     sendRequest(makeRequest(QStringLiteral("getAuthorizationState")));
@@ -3207,6 +3208,83 @@ QString TelegramClient::localApiHash() const
 {
     QSettings s(settingsPath(), QSettings::IniFormat);
     return s.value(QStringLiteral("api_hash"), QString::fromLatin1(kDefaultApiHash)).toString();
+}
+
+void TelegramClient::clearTdlibData()
+{
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (m_selfTest)
+        base += QStringLiteral("/selftest");
+    if (m_accountIndex > 0)
+        base += QStringLiteral("/account-%1").arg(m_accountIndex);
+    QDir(base + QStringLiteral("/tdlib-db")).removeRecursively();
+    QDir(base + QStringLiteral("/tdlib-files")).removeRecursively();
+    qInfo() << "TDLib data cleared (API credentials changed)";
+}
+
+void TelegramClient::ensureCredentialsFresh()
+{
+    // TDLib binds the database to the api_id used at creation. If the user
+    // entered new API credentials, start from a clean database (there is no
+    // usable session with different credentials anyway).
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    const QString apiId = QString::number(s.value(QStringLiteral("api_id"), kDefaultApiId).toInt());
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    if (m_selfTest)
+        base += QStringLiteral("/selftest");
+    if (m_accountIndex > 0)
+        base += QStringLiteral("/account-%1").arg(m_accountIndex);
+    QDir().mkpath(base);
+    const QString markerPath = base + QStringLiteral("/tdlib-api-id.txt");
+    QFile marker(markerPath);
+    QString stored;
+    if (marker.open(QIODevice::ReadOnly)) {
+        stored = QString::fromUtf8(marker.readAll()).trimmed();
+        marker.close();
+    }
+    if (!stored.isEmpty() && stored != apiId) {
+        clearTdlibData();
+        m_chats.clear();
+        m_users.clear();
+        m_myId = 0;
+        m_authState.clear();
+    } else if (stored.isEmpty()) {
+        // Database predating the api_id marker: recreate it (no session yet
+        // in a fresh install) so it is bound to the current credentials.
+        QDir dbDir(base + QStringLiteral("/tdlib-db"));
+        if (dbDir.exists() && !dbDir.entryList(QDir::Files | QDir::NoDotAndDotDot).isEmpty()) {
+            clearTdlibData();
+            m_chats.clear();
+            m_users.clear();
+            m_myId = 0;
+            m_authState.clear();
+        }
+    }
+    if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        marker.write(apiId.toUtf8());
+        marker.close();
+    }
+}
+
+void TelegramClient::reloadCredentials()
+{
+    resetLocalState();
+    if (m_proxyMode) {
+        DBusTdJsonClient *dbus = static_cast<DBusTdJsonClient*>(m_td);
+        dbus->reloadClient();
+        m_authState.clear();
+        emit authStateChanged();
+        return;
+    }
+    if (m_td) {
+        disconnect(m_td, nullptr, this, nullptr);
+        m_td->stopClient();
+        m_td->deleteLater();
+        m_td = nullptr;
+    }
+    m_authState.clear();
+    m_started = false;
+    start();
 }
 
 void TelegramClient::setLanguage(const QString &languageCode)
