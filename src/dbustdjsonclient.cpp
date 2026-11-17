@@ -136,3 +136,9 @@ void DBusTdJsonClient::setUiActive(bool active)
     if (m_iface)
         m_iface->asyncCall(QStringLiteral("SetUiActive"), active);
 }
+
+void DBusTdJsonClient::switchAccount(int index)
+{
+    if (m_iface)
+        m_iface->asyncCall(QStringLiteral("SwitchAccount"), index);
+}

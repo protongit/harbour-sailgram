@@ -177,6 +177,7 @@ public:
     Q_INVOKABLE void sendVideoNote(const QString &path, int duration);
     Q_INVOKABLE void loadPinnedMessage();
     Q_INVOKABLE void openMessageLink(const QString &url);
+    Q_INVOKABLE void openBotStart(const QString &username, const QString &param);
     Q_INVOKABLE void importPhoneContacts(const QVariantList &contacts);
     Q_INVOKABLE void sendAnimation(const QString &path, const QString &caption);
     Q_INVOKABLE void sendSticker(const QString &fileIdOrPath);
@@ -311,6 +312,13 @@ public:
     void setDaemonMode(bool v) { m_daemonMode = v; }
     Q_INVOKABLE void setUiActive(bool active);
 
+    // Multi-account: each account uses its own TDLib database directory.
+    void setAccountIndex(int index);
+    int accountIndex() const { return m_accountIndex; }
+    Q_INVOKABLE QVariantList accounts();
+    Q_INVOKABLE void switchAccount(int index);
+    Q_INVOKABLE void resetLocalState();
+
     // Raw JSON channel (used by the D-Bus daemon to serve UI clients).
     void sendRawJson(const QJsonObject &obj);
     QJsonObject executeRawJson(const QJsonObject &obj);
@@ -393,6 +401,7 @@ private:
     TdJsonClient *m_td;
     bool m_proxyMode;
     bool m_daemonMode;
+    int m_accountIndex;
     quint64 m_nextExtra;
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
 

@@ -29,6 +29,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_td(nullptr)
     , m_proxyMode(false)
     , m_daemonMode(false)
+    , m_accountIndex(0)
     , m_nextExtra(1)
     , m_authCodeLength(5)
     , m_useTestDc(false)
@@ -91,9 +92,103 @@ QString TelegramClient::dataPath(const QString &subdir) const
     QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     if (m_selfTest)
         base += QStringLiteral("/selftest");
+    if (m_accountIndex > 0)
+        base += QStringLiteral("/account-%1").arg(m_accountIndex);
     const QString dir = base + QLatin1Char('/') + subdir;
     QDir().mkpath(dir);
     return dir;
+}
+
+void TelegramClient::setAccountIndex(int index)
+{
+    m_accountIndex = index;
+}
+
+QVariantList TelegramClient::accounts()
+{
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    QVariantList list;
+    const int count = s.value(QStringLiteral("accounts/count"), 1).toInt();
+    const int current = s.value(QStringLiteral("accounts/current"), 0).toInt();
+    for (int i = 0; i < count; ++i) {
+        QVariantMap e;
+        e.insert(QStringLiteral("index"), i);
+        e.insert(QStringLiteral("label"), s.value(QStringLiteral("accounts/label-%1").arg(i),
+                                                  i == 0 ? QStringLiteral("Cuenta principal")
+                                                         : QStringLiteral("Cuenta %1").arg(i + 1)).toString());
+        e.insert(QStringLiteral("current"), i == current);
+        list.append(e);
+    }
+    return list;
+}
+
+void TelegramClient::resetLocalState()
+{
+    m_chats.clear();
+    m_users.clear();
+    m_messages_cache.clear();
+    m_files.clear();
+    m_basicGroups.clear();
+    m_supergroups.clear();
+    m_fullInfoCache.clear();
+    m_activeStories.clear();
+    m_contactIds.clear();
+    m_myId = 0;
+    m_me = QJsonObject();
+    m_myFullInfo = QJsonObject();
+    m_currentChatId = 0;
+    m_pinnedMessageId = 0;
+    m_pinnedMessageText.clear();
+    m_totalUnread = 0;
+    m_totalUnreadMuted = 0;
+    m_chatList.resetChats(QVector<qint64>());
+    m_archiveList.resetChats(QVector<qint64>());
+    m_messages.clear();
+    m_scheduledMessages.clear();
+    m_contacts.clear();
+    clearSearch();
+    clearBotKeyboard();
+    emit meChanged();
+    emit currentChatChanged();
+    emit pinnedMessageChanged();
+    emit unreadCountChanged();
+    emit storiesChanged();
+}
+
+void TelegramClient::switchAccount(int index)
+{
+    QSettings s(settingsPath(), QSettings::IniFormat);
+    int count = s.value(QStringLiteral("accounts/count"), 1).toInt();
+    if (index >= count) {
+        // Adding a new account.
+        s.setValue(QStringLiteral("accounts/count"), index + 1);
+        count = index + 1;
+    }
+    s.setValue(QStringLiteral("accounts/current"), index);
+    s.sync();
+
+    resetLocalState();
+
+    if (m_proxyMode) {
+        // Ask the daemon to recreate its TDLib client for this account.
+        DBusTdJsonClient *dbus = static_cast<DBusTdJsonClient*>(m_td);
+        dbus->switchAccount(index);
+        m_authState.clear();
+        emit authStateChanged();
+        return;
+    }
+
+    // Local mode: recreate the transport with the new account directory.
+    if (m_td) {
+        disconnect(m_td, nullptr, this, nullptr);
+        m_td->stopClient();
+        m_td->deleteLater();
+        m_td = nullptr;
+    }
+    m_accountIndex = index;
+    m_started = false;
+    m_authState.clear();
+    start();
 }
 
 QString TelegramClient::encryptionKey()
@@ -197,6 +292,10 @@ void TelegramClient::start()
     // (notifications keep working with the UI closed). SAILGRAM_LOCAL=1 or
     // the headless self-test force an in-process instance.
     const bool forceLocal = m_selfTest || m_daemonMode || qgetenv("SAILGRAM_LOCAL") == "1";
+    if (forceLocal && !m_selfTest) {
+        QSettings s(settingsPath(), QSettings::IniFormat);
+        m_accountIndex = s.value(QStringLiteral("accounts/current"), 0).toInt();
+    }
     if (!forceLocal) {
         DBusTdJsonClient *dbus = new DBusTdJsonClient(this);
         dbus->startClient();
@@ -333,6 +432,10 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
                 m_myId = resp.value(QStringLiteral("id")).toVariant().toLongLong();
                 processUser(resp);
                 emit meChanged();
+                // Label the account with the user's name for the account switcher.
+                QSettings s(settingsPath(), QSettings::IniFormat);
+                s.setValue(QStringLiteral("accounts/label-%1").arg(m_accountIndex), myName());
+                s.sync();
                 QJsonObject fullInfoReq = makeRequest(QStringLiteral("getUserFullInfo"));
                 fullInfoReq.insert(QStringLiteral("user_id"), m_myId);
                 sendRequest(fullInfoReq, [this](const QJsonObject &fi) {
@@ -1858,6 +1961,29 @@ void TelegramClient::openMessageLink(const QString &url)
             processMessage(msg, false);
         ensureChat(chatId);
         emit chatOpenedFromLink(chatId, msgId);
+    });
+}
+
+void TelegramClient::openBotStart(const QString &username, const QString &param)
+{
+    QString name = username;
+    if (name.startsWith(QLatin1Char('@')))
+        name = name.mid(1);
+    QJsonObject chatReq = makeRequest(QStringLiteral("searchPublicChat"));
+    chatReq.insert(QStringLiteral("username"), name);
+    sendRequest(chatReq, [this, param](const QJsonObject &chatResp) {
+        if (chatResp.value(QStringLiteral("@type")).toString() != QLatin1String("chat"))
+            return;
+        const qint64 chatId = chatResp.value(QStringLiteral("id")).toVariant().toLongLong();
+        processChat(chatResp);
+        emit chatCreated(chatId);
+        // Send /start (with payload) once the chat is opened by the UI.
+        QTimer::singleShot(1500, [this, chatId, param]() {
+            if (m_currentChatId != chatId)
+                return;
+            sendText(param.isEmpty() ? QStringLiteral("/start")
+                                     : QStringLiteral("/start ") + param);
+        });
     });
 }
 

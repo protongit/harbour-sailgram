@@ -2,7 +2,7 @@ TARGET = harbour-sailgram
 
 CONFIG += sailfishapp
 CONFIG += c++11 link_pkgconfig
-QT += quick network dbus
+QT += quick network dbus multimedia
 
 PKGCONFIG += sailfishapp
 
@@ -19,7 +19,8 @@ SOURCES += \
     src/messagelistmodel.cpp \
     src/userlistmodel.cpp \
     src/qrimageprovider.cpp \
-    src/qrcodegen.cpp
+    src/qrcodegen.cpp \
+    src/voicerecorder.cpp
 
 HEADERS += \
     src/tdjsonclient.h \
@@ -29,7 +30,8 @@ HEADERS += \
     src/messagelistmodel.h \
     src/userlistmodel.h \
     src/qrimageprovider.h \
-    src/qrcodegen.hpp
+    src/qrcodegen.hpp \
+    src/voicerecorder.h
 
 DISTFILES += \
     qml/harbour-sailgram.qml \
@@ -40,3 +42,9 @@ DISTFILES += \
     harbour-sailgram.desktop
 
 SAILFISHAPP_ICONS = 86x86 108x108 128x128 172x172 256x256
+
+# Bundled QtContacts QML module (not shipped on all SFOS versions).
+# Installed at the app data dir root, which is on the QML import path.
+qtcontacts.files = qml-module/QtContacts
+qtcontacts.path = /usr/share/$$TARGET
+INSTALLS += qtcontacts

@@ -13,6 +13,7 @@
 
 #include "telegramclient.h"
 #include "qrimageprovider.h"
+#include "voicerecorder.h"
 
 // Append Qt log messages to AppDataLocation/app.log (the only reliable log
 // location for sailjailed apps) and mirror them to stderr.
@@ -52,7 +53,9 @@ int main(int argc, char *argv[])
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));
+            qmlRegisterType<VoiceRecorder>("Sailgram.Audio", 1, 0, "VoiceRecorder");
             QQuickView view;
+            view.engine()->addImportPath(SailfishApp::pathTo(QString()).toLocalFile());
             TelegramClient client;
             view.rootContext()->setContextProperty(QStringLiteral("tg"), &client);
             view.engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
@@ -78,6 +81,8 @@ int main(int argc, char *argv[])
 
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
     QScopedPointer<QQuickView> view(SailfishApp::createView());
+
+    qmlRegisterType<VoiceRecorder>("Sailgram.Audio", 1, 0, "VoiceRecorder");
 
     TelegramClient client;
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);

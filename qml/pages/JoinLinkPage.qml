@@ -34,6 +34,12 @@ Dialog {
     canAccept: linkField.text.indexOf("t.me") >= 0
     onAccepted: {
         var link = linkField.text.trim()
+        // Bot deep links: t.me/bot?start=payload
+        var botMatch = link.match(/t\.me\/([A-Za-z0-9_]+)\?start=([A-Za-z0-9_\-]+)/)
+        if (botMatch) {
+            tg.openBotStart(botMatch[1], botMatch[2])
+            return
+        }
         // Message links (t.me/user/123, t.me/c/123/456) vs invite links.
         var m = link.match(/t\.me\/(?:c\/\d+\/\d+|[A-Za-z0-9_]+\/\d+)/)
         if (m)

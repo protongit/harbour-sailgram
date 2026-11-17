@@ -3,6 +3,7 @@ import Sailfish.Silica 1.0
 import Sailfish.Pickers 1.0
 import QtMultimedia 5.6
 import QtPositioning 5.2
+import Sailgram.Audio 1.0
 import "../components"
 
 Page {
@@ -641,9 +642,9 @@ Page {
 
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: recorder.recorderState === AudioRecorder.RecordingState ? "Detener y enviar" : "Grabar"
+                text: recorder.state === VoiceRecorder.RecordingState ? "Detener y enviar" : "Grabar"
                 onClicked: {
-                    if (recorder.recorderState === AudioRecorder.RecordingState) {
+                    if (recorder.state === VoiceRecorder.RecordingState) {
                         recorder.stop()
                     } else {
                         voiceDialog.seconds = 0
@@ -655,12 +656,11 @@ Page {
 
         onOpened: seconds = 0
 
-        AudioRecorder {
+        VoiceRecorder {
             id: recorder
             outputLocation: "file://" + tg.dataDir() + "/voice-" + Date.now() + ".ogg"
-            audioCodec: "audio/ogg"
-            onRecorderStateChanged: {
-                if (recorderState === AudioRecorder.StoppedState && duration > 0) {
+            onStateChanged: {
+                if (state === VoiceRecorder.StoppedState && duration > 0) {
                     var path = outputLocation.toString().replace("file://", "")
                     tg.sendVoice(path, Math.round(duration / 1000), "")
                     voiceDialog.accept()
@@ -670,7 +670,7 @@ Page {
 
         Timer {
             interval: 1000
-            running: recorder.recorderState === AudioRecorder.RecordingState
+            running: recorder.state === VoiceRecorder.RecordingState
             repeat: true
             onTriggered: voiceDialog.seconds++
         }

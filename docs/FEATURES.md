@@ -15,7 +15,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Cerrar sesión | ✅ | |
 | Cambio de número de teléfono | ✅ | ChangePhonePage (código en 2 pasos) |
 | Eliminar cuenta | ✅ | DeleteAccountPage |
-| Multi-cuenta | ⬜ | |
+| Multi-cuenta | ✅ | Cuentas con BD TDLib separadas, cambio vía daemon (AccountsPage) |
 
 ## Lista de chats
 | Funcionalidad | Estado | Notas |

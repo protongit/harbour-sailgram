@@ -59,6 +59,10 @@ Page {
 
             SectionHeader { text: "Cuenta" }
             MenuItem {
+                text: "Cuentas (multi-cuenta)"
+                onClicked: pageStack.push(Qt.resolvedUrl("AccountsPage.qml"))
+            }
+            MenuItem {
                 text: "Cambiar número de teléfono"
                 onClicked: pageStack.push(Qt.resolvedUrl("ChangePhonePage.qml"))
             }

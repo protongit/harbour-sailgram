@@ -17,6 +17,7 @@
 #include <QProcess>
 #include <QTimer>
 #include <QDebug>
+#include <functional>
 
 #include "telegramclient.h"
 
@@ -44,15 +45,9 @@ class TdDBusAdapter : public QObject
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.hensip.sailgram.Td")
 public:
-    TdDBusAdapter(TelegramClient *client, QObject *parent = nullptr)
-        : QObject(parent), m_client(client), m_uiOpenChat(0), m_uiActive(false), m_lastNotifId(0)
+    TdDBusAdapter(QObject *parent = nullptr)
+        : QObject(parent), m_client(nullptr), m_uiOpenChat(0), m_uiActive(false), m_lastNotifId(0)
     {
-        connect(client, &TelegramClient::tdJsonReceived, this, [this](const QJsonObject &obj) {
-            emit Received(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
-        });
-        connect(client, &TelegramClient::notificationRequested,
-                this, &TdDBusAdapter::publishNotification);
-
         // Notification clicks -> bring the UI up.
         QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.Notifications"),
                                               QStringLiteral("/org/freedesktop/Notifications"),
@@ -60,6 +55,18 @@ public:
                                               QStringLiteral("ActionInvoked"),
                                               this, SLOT(onActionInvoked(uint, QString)));
     }
+
+    void setClient(TelegramClient *client)
+    {
+        m_client = client;
+        connect(client, &TelegramClient::tdJsonReceived, this, [this](const QJsonObject &obj) {
+            emit Received(QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact)));
+        });
+        connect(client, &TelegramClient::notificationRequested,
+                this, &TdDBusAdapter::publishNotification);
+    }
+
+    std::function<void(int)> switchHandler;
 
 public slots:
     void Send(const QString &json)
@@ -78,8 +85,11 @@ public slots:
 
     QString GetStatus()
     {
-        return QStringLiteral("running auth=%1 conn=%2")
-                .arg(m_client->authState(), m_client->connectionState());
+        if (!m_client)
+            return QStringLiteral("switching");
+        return QStringLiteral("running auth=%1 conn=%2 account=%3")
+                .arg(m_client->authState(), m_client->connectionState())
+                .arg(m_client->accountIndex());
     }
 
     void SetOpenChat(const QString &chatId)
@@ -90,6 +100,13 @@ public slots:
     void SetUiActive(bool active)
     {
         m_uiActive = active;
+    }
+
+    void SwitchAccount(int index)
+    {
+        m_uiOpenChat = 0;
+        if (switchHandler)
+            switchHandler(index);
     }
 
     void Quit()
@@ -166,14 +183,28 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    TelegramClient client;
-    client.setDaemonMode(true);
+    TelegramClient *client = new TelegramClient();
+    client->setDaemonMode(true);
 
-    TdDBusAdapter adapter(&client);
+    TdDBusAdapter adapter;
+    adapter.setClient(client);
+    adapter.switchHandler = [&adapter, &client](int index) {
+        qInfo() << "sailgramd: switching to account" << index;
+        if (client) {
+            client->deleteLater();
+            client = nullptr;
+        }
+        TelegramClient *fresh = new TelegramClient();
+        fresh->setDaemonMode(true);
+        fresh->setAccountIndex(index);
+        client = fresh;
+        adapter.setClient(fresh);
+        QTimer::singleShot(0, [fresh]() { fresh->start(); });
+    };
     bus.registerObject(QStringLiteral("/org/hensip/sailgram"), &adapter,
                        QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals);
 
-    QTimer::singleShot(0, [&client]() { client.start(); });
+    QTimer::singleShot(0, [client]() { client->start(); });
 
     qInfo() << "sailgramd started";
     return app.exec();
