@@ -506,6 +506,14 @@ int main(int argc, char *argv[])
         }
     }
 
+    // QA hook: open a chat right after the UI is ready (used by the UI tests,
+    // e.g. `harbour-sailgram --openchat -100123456789`).
+    qint64 startupChatId = 0;
+    for (int i = 1; i + 1 < argc; ++i) {
+        if (qstrcmp(argv[i], "--openchat") == 0)
+            startupChatId = QString::fromLatin1(argv[i + 1]).toLongLong();
+    }
+
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
     QScopedPointer<QQuickView> view(SailfishApp::createView());
 
@@ -513,6 +521,8 @@ int main(int argc, char *argv[])
 
     TelegramClient client;
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);
+    view->rootContext()->setContextProperty(QStringLiteral("contextStartupChatId"),
+                                            QString::number(startupChatId));
     view->engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
     view->engine()->addImageProvider(QStringLiteral("lottie"), new LottieImageProvider);
 

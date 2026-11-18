@@ -58,6 +58,7 @@ class TelegramClient : public QObject
     Q_PROPERTY(qint64 currentChatUnread READ currentChatUnread NOTIFY currentChatChanged)
     Q_PROPERTY(bool currentChatIsForum READ currentChatIsForum NOTIFY currentChatChanged)
     Q_PROPERTY(bool loadingHistory READ loadingHistory NOTIFY loadingHistoryChanged)
+    Q_PROPERTY(bool historyFilling READ historyFilling NOTIFY historyFillingChanged)
     Q_PROPERTY(bool hasMoreHistory READ hasMoreHistory NOTIFY hasMoreHistoryChanged)
     Q_PROPERTY(QString currentChatDraft READ currentChatDraft NOTIFY currentChatDraftChanged)
     Q_PROPERTY(qint64 pinnedMessageId READ pinnedMessageId NOTIFY pinnedMessageChanged)
@@ -126,6 +127,7 @@ public:
     qint64 currentChatUnread() const;
     bool currentChatIsForum() const;
     bool loadingHistory() const { return m_loadingHistory; }
+    bool historyFilling() const { return m_historyFilling; }
     bool hasMoreHistory() const { return m_hasMoreHistory; }
     QString currentChatDraft() const;
     qint64 pinnedMessageId() const { return m_pinnedMessageId; }
@@ -417,6 +419,7 @@ signals:
     void currentChatDraftChanged();
     void currentChatReplyToChanged();
     void loadingHistoryChanged();
+    void historyFillingChanged();
     void hasMoreHistoryChanged();
     void typingTextChanged();
     void botKeyboardChanged();
@@ -554,6 +557,7 @@ private:
 
     qint64 m_currentChatId;
     bool m_loadingHistory;
+    bool m_historyFilling;
     bool m_hasMoreHistory;
     qint64 m_replyToId;
     qint64 m_liveLocationMessageId;

@@ -7,4 +7,5 @@ harbour-sailgram
 tdlib/lib/
 tdlib/include/
 icon-source.png
-*.tar.bz2daemon-build/
+*.tar.bz2
+daemon-build/

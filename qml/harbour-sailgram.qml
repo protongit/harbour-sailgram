@@ -11,6 +11,8 @@ ApplicationWindow {
     allowedOrientations: defaultAllowedOrientations
 
     property bool _navigating: false
+    property real startupChatId: Number(contextStartupChatId)
+    property real pendingOpenChatId: 0
 
     function navigate() {
         var st = tg.authState
@@ -77,14 +79,36 @@ ApplicationWindow {
         }
     }
 
+    function openStartupChat() {
+        if (startupChatId === 0 || tg.authState !== "ready")
+            return
+        var id = startupChatId
+        var current = pageStack.currentPage
+        if (current && current.objectName === "ChatPage" && current.chatId === id) {
+            startupChatId = 0
+            return
+        }
+        if (pageStack.busy)
+            return
+        pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: id })
+        startupChatId = 0
+    }
+
     function checkPendingOpenChat() {
         if (tg.authState !== "ready")
             return
         var id = tg.takePendingOpenChat()
-        if (id !== "" && id !== "0") {
-            var current = pageStack.currentPage
-            if (!current || current.objectName !== "ChatPage")
-                pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: Number(id) })
+        if (id !== "" && id !== "0")
+            app.pendingOpenChatId = Number(id)
+        if (app.pendingOpenChatId !== 0 && !pageStack.busy) {
+            var pending = app.pendingOpenChatId
+            var cur = pageStack.currentPage
+            if (cur && cur.objectName === "ChatPage" && cur.chatId === pending) {
+                app.pendingOpenChatId = 0
+            } else if (!cur || cur.objectName !== "ChatPage" || cur.chatId !== pending) {
+                app.pendingOpenChatId = 0
+                pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: pending })
+            }
         }
     }
 
@@ -112,6 +136,15 @@ ApplicationWindow {
         repeat: true
         running: app.applicationActive && tg.authState === "ready"
         onTriggered: app.checkPendingOpenChat()
+    }
+    // Test hook (see --openchat); no applicationActive requirement so it also
+    // works when the UI is launched from an SSH session.
+    Timer {
+        id: startupChatTimer
+        interval: 1000
+        repeat: true
+        running: app.startupChatId !== 0 && tg.authState === "ready"
+        onTriggered: app.openStartupChat()
     }
 
     Connections {

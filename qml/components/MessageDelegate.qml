@@ -8,6 +8,8 @@ Item {
 
     property var hostPage
     property var stack
+    // Model row, used by ChatPage to measure the visible range.
+    readonly property int modelIndex: index
     property real maxBubbleWidth: width * 0.82
 
     width: ListView.view ? ListView.view.width : Screen.width
@@ -18,6 +20,11 @@ Item {
     readonly property bool isService: ctype === "service"
     readonly property bool groupChat: tg.currentChatType === "group" || tg.currentChatType === "supergroup"
     readonly property bool showSenderAvatar: !isOut && groupChat && model.showSenderAvatar === true
+    // Roles can be absent on messages without keyboard/reactions.
+    readonly property var inlineRows: model.inlineKeyboard !== undefined && model.inlineKeyboard !== null
+                                       ? model.inlineKeyboard : []
+    readonly property var reactionList: model.reactions !== undefined && model.reactions !== null
+                                        ? model.reactions : []
     readonly property bool showDateSeparator: {
         if (index + 1 >= ListView.view.count)
             return true
@@ -242,11 +249,11 @@ Item {
 
                     // inline bot keyboard
                     Column {
-                        visible: model.inlineKeyboard.length > 0
+                        visible: messageRoot.inlineRows.length > 0
                         width: messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: messageRoot.model.inlineKeyboard
+                            model: messageRoot.inlineRows
                             delegate: Row {
                                 id: inlineRow
                                 property var rowData: modelData
@@ -278,12 +285,12 @@ Item {
 
                     // reactions
                     Flow {
-                        visible: model.reactions.length > 0
+                        visible: messageRoot.reactionList.length > 0
                         width: messageRoot.maxBubbleWidth - 2 * Theme.paddingMedium
                         height: childrenRect.height
                         spacing: Theme.paddingSmall / 2
                         Repeater {
-                            model: messageRoot.model.reactions
+                            model: messageRoot.reactionList
                             delegate: Rectangle {
                                 width: reactionLabel.implicitWidth + Theme.paddingMedium
                                 height: reactionLabel.implicitHeight + Theme.paddingSmall / 2

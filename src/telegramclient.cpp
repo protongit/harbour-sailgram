@@ -51,6 +51,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_folderFilter(0)
     , m_currentChatId(0)
     , m_loadingHistory(false)
+    , m_historyFilling(false)
     , m_hasMoreHistory(true)
     , m_replyToId(0)
     , m_liveLocationMessageId(0)
@@ -1396,6 +1397,8 @@ void TelegramClient::openChat(qint64 chatId)
     m_currentTopicName.clear();
     m_typingText.clear();
     m_hasMoreHistory = true;
+    m_historyFilling = false;
+    emit historyFillingChanged();
     m_messages.clear();
     m_messages_cache.clear();
     clearBotKeyboard();
@@ -1443,6 +1446,8 @@ void TelegramClient::closeChat()
         static_cast<DBusTdJsonClient*>(m_td)->setOpenChat(0);
     m_currentChatId = 0;
     m_replyToId = 0;
+    m_historyFilling = false;
+    emit historyFillingChanged();
     m_messages.clear();
     emit currentChatChanged();
     emit currentChatReplyToChanged();
@@ -1469,13 +1474,18 @@ void TelegramClient::loadHistory(qint64 fromMessageId)
     req.insert(QStringLiteral("only_local"), false);
     const qint64 requestedChat = m_currentChatId;
     sendRequest(req, [this, requestedChat, fromMessageId](const QJsonObject &resp) {
-        m_loadingHistory = false;
-        emit loadingHistoryChanged();
-        if (requestedChat != m_currentChatId)
+        if (requestedChat != m_currentChatId) {
+            m_loadingHistory = false;
+            emit loadingHistoryChanged();
             return;
+        }
         if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("messages")) {
             m_hasMoreHistory = false;
             emit hasMoreHistoryChanged();
+            m_historyFilling = false;
+            emit historyFillingChanged();
+            m_loadingHistory = false;
+            emit loadingHistoryChanged();
             return;
         }
         const QJsonArray msgs = resp.value(QStringLiteral("messages")).toArray();
@@ -1511,20 +1521,36 @@ void TelegramClient::loadHistory(qint64 fromMessageId)
         const int rows = m_messages.rowCount();
         if (msgs.isEmpty()) {
             m_hasMoreHistory = false;
+            if (m_historyFilling) {
+                m_historyFilling = false;
+                emit historyFillingChanged();
+            }
         } else if (rows < 40 && m_autoFill < 12) {
             m_autoFill++;
             m_hasMoreHistory = true;
+            if (!m_historyFilling) {
+                m_historyFilling = true;
+                emit historyFillingChanged();
+            }
             QTimer::singleShot(250, this, [this, requestedChat]() {
                 if (requestedChat == m_currentChatId && !m_loadingHistory)
                     loadOlderMessages();
             });
         } else {
             m_hasMoreHistory = msgs.size() >= 50;
+            if (m_historyFilling) {
+                m_historyFilling = false;
+                emit historyFillingChanged();
+            }
         }
         emit hasMoreHistoryChanged();
         qDebug() << "loadHistory chat" << requestedChat << "from" << fromMessageId
                  << "got" << msgs.size() << "messages, model rows" << rows;
         updateFirstUnread();
+        // Only report the end of loading after the model has the new rows:
+        // otherwise the UI jumps/marks read against a half-filled list.
+        m_loadingHistory = false;
+        emit loadingHistoryChanged();
     });
 }
 
@@ -2409,6 +2435,8 @@ void TelegramClient::openTopic(int topicId)
     m_currentTopicId = topicId;
     m_currentTopicName = m_forumTopics.value(topicId).value(QStringLiteral("name")).toString();
     m_hasMoreHistory = true;
+    m_historyFilling = false;
+    emit historyFillingChanged();
     m_messages.clear();
     m_messages_cache.clear();
     m_autoFill = 0;
@@ -2424,6 +2452,8 @@ void TelegramClient::closeTopic()
     m_currentTopicId = 0;
     m_currentTopicName.clear();
     m_hasMoreHistory = true;
+    m_historyFilling = false;
+    emit historyFillingChanged();
     m_messages.clear();
     m_messages_cache.clear();
     m_autoFill = 0;

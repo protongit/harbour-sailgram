@@ -205,3 +205,20 @@ El rango visible se envía a `viewMessages(force_read=true)`: TDLib marca como
 leído todo hasta el mensaje visible más nuevo. Se ejecuta al saltar al primer
 no leído, al hacer scroll, cada 2,5 s mientras la página está activa y al
 salir del chat.
+
+## Salto al primer no leído y retardo de lectura (v0.3.14)
+
+- La UI espera a que el historial inicial esté completo (`loadingHistory` y
+  `historyFilling` en falso) antes de decidir. Antes se saltaba con el primer
+  mensaje cacheado y se marcaba todo leído.
+- `jumpToUnreadRow()` mide el delegado real con `mapToItem()` y coloca su parte
+  superior (donde se dibuja "Mensajes sin leer") a `Theme.paddingMedium` del
+  borde. Si el no leído más antiguo es el último mensaje, se va al final
+  natural de la conversación.
+- El marcado se retrasa 1,5 s (`readArmTimer`) desde que termina el salto;
+  durante ese tiempo el resaltado y el separador siguen visibles.
+- `visibleRowRange()` usa la geometría real de los delegados y su `modelIndex`
+  (no `indexAt`), por lo que funciona aunque el viewport quede en un extremo.
+- Hook de QA: `harbour-sailgram --openchat <chat_id>` abre un chat al arrancar.
+  Evidencia en dispositivo: `testJump row10 screenY=20`, `markRead range 0-6`
+  unos 1,5 s después del salto.

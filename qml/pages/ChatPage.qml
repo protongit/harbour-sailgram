@@ -21,6 +21,10 @@ Page {
     property bool liveActive: false
     property bool unreadJumpPending: true
     property bool unreadJumpRequested: false
+    // Read receipts are postponed a moment so the "unread" highlight stays
+    // visible right after opening/jumping instead of vanishing instantly.
+    property bool readArmed: false
+    property real lastMarkedMessageId: 0
     readonly property bool isForum: tg.currentChatIsForum
     property alias messageList: messageList
 
@@ -29,6 +33,7 @@ Page {
             chatPage.unreadJumpPending = true
             chatPage.unreadJumpRequested = false
             chatPage.lastMarkedMessageId = 0
+            chatPage.readArmed = false
             unreadFallbackTimer.restart()
             tg.openChat(chatId)
             if (composer.text === "" && tg.currentChatDraft !== "")
@@ -38,7 +43,6 @@ Page {
 
     Component.onDestruction: {
         if (chatId !== 0) {
-            chatPage.unreadJumpPending = false
             chatPage.markVisibleRead()
             tg.saveDraft(composer.text)
             tg.closeChat()
@@ -323,19 +327,65 @@ Page {
         }
     }
 
+    // Delegates are measured in viewport coordinates with mapToItem(), which
+    // is independent of the BottomToTop layout maths.
+    function delegateAtCenter() {
+        if (!messageList.contentItem)
+            return null
+        var mid = messageList.height / 2
+        var items = messageList.contentItem.children
+        var best = null
+        var bestDist = -1
+        for (var i = 0; i < items.length; ++i) {
+            var it = items[i]
+            if (!it || it.height === undefined || it.height <= 0)
+                continue
+            var p = it.mapToItem(messageList, 0, 0)
+            if (p.y <= mid && p.y + it.height >= mid)
+                return it
+            var d = Math.abs(p.y + it.height / 2 - mid)
+            if (bestDist < 0 || d < bestDist) {
+                bestDist = d
+                best = it
+            }
+        }
+        return best
+    }
+
+    function jumpToUnreadRow(row) {
+        // If the oldest unread message is the newest one, the natural place is
+        // the bottom of the conversation (there is nothing newer to show).
+        if (row === 0) {
+            messageList.positionViewAtBeginning()
+            return
+        }
+        // Centre the row first so its delegate is created, then move it so its
+        // top (where the "Mensajes sin leer" divider sits) is just below the
+        // top edge.
+        messageList.positionViewAtIndex(row, ListView.Center)
+        var item = chatPage.delegateAtCenter()
+        if (!item) {
+            messageList.positionViewAtIndex(row, ListView.End)
+            return
+        }
+        var p = item.mapToItem(messageList, 0, 0)
+        messageList.contentY += p.y - Theme.paddingMedium
+    }
+
     function tryJumpToUnread() {
-        if (!chatPage.unreadJumpPending || tg.loadingHistory || messageList.count === 0)
+        if (!chatPage.unreadJumpPending || tg.loadingHistory || tg.historyFilling
+                || messageList.count === 0)
             return
         if (tg.firstUnreadMessageId !== 0) {
             var row = tg.messages.rowOf(tg.firstUnreadMessageId)
             if (row >= 0) {
-                messageList.positionViewAtIndex(row, ListView.Center)
+                chatPage.jumpToUnreadRow(row)
                 chatPage.unreadJumpPending = false
                 chatPage.lastMarkedMessageId = 0
-                readTimer.restart()
+                readArmTimer.restart()
                 return
             }
-            // Not loaded yet: fetch the history around the first unread message.
+            // Not loaded yet: fetch the history around the first unread.
             if (!chatPage.unreadJumpRequested) {
                 chatPage.unreadJumpRequested = true
                 tg.jumpToMessage(tg.firstUnreadMessageId)
@@ -343,34 +393,59 @@ Page {
             }
             return
         }
+        // No unread id found yet. Do NOT fall back to the newest messages:
+        // the chat still reports unread messages and the history may not be
+        // loaded. Keep loading until the first unread appears.
+        if (tg.currentChatUnread > 0) {
+            if (!chatPage.unreadJumpRequested && tg.hasMoreHistory) {
+                chatPage.unreadJumpRequested = true
+                tg.loadOlderMessages()
+                retryJumpTimer.restart()
+                return
+            }
+            if (!tg.hasMoreHistory) {
+                // Nothing unread could be located (deleted/service messages):
+                // fall back instead of leaving the chat stuck forever.
+                messageList.positionViewAtBeginning()
+                chatPage.unreadJumpPending = false
+                chatPage.lastMarkedMessageId = 0
+                readArmTimer.restart()
+            }
+            return
+        }
         messageList.positionViewAtBeginning()
         chatPage.unreadJumpPending = false
         chatPage.lastMarkedMessageId = 0
-        readTimer.restart()
+        readArmTimer.restart()
     }
 
-    property real lastMarkedMessageId: 0
-
-    // Returns the [first,last] model rows whose delegates are on screen.
-    // ListView.indexAt() takes CONTENT coordinates, not viewport ones: adding
-    // contentY is what was missing (it always returned -1 before).
+    // Returns the [first,last] model rows whose delegates are on screen,
+    // measured in viewport coordinates (works for the BottomToTop list).
     function visibleRowRange() {
-        if (messageList.height <= 0)
+        if (!messageList.contentItem || messageList.height <= 0)
             return [-1, -1]
-        var x = messageList.width / 2
-        var a = messageList.indexAt(x, messageList.contentY + 2)
-        var b = messageList.indexAt(x, messageList.contentY + messageList.height - 2)
-        if (a < 0 && b < 0)
-            return [-1, -1]
-        if (a < 0)
-            a = b
-        if (b < 0)
-            b = a
-        return [Math.min(a, b), Math.max(a, b)]
+        var lo = -1
+        var hi = -1
+        var items = messageList.contentItem.children
+        for (var i = 0; i < items.length; ++i) {
+            var it = items[i]
+            if (!it || it.height === undefined || it.height <= 0)
+                continue
+            if (it.modelIndex === undefined)
+                continue
+            var p = it.mapToItem(messageList, 0, 0)
+            if (p.y + it.height < 0 || p.y > messageList.height)
+                continue
+            if (lo < 0 || it.modelIndex < lo)
+                lo = it.modelIndex
+            if (hi < 0 || it.modelIndex > hi)
+                hi = it.modelIndex
+        }
+        return [lo, hi]
     }
 
     function markVisibleRead() {
-        if (!messageList.count || chatPage.unreadJumpPending)
+        if (!chatPage.readArmed || !messageList.count || chatPage.unreadJumpPending)
             return
         var range = visibleRowRange()
         var lo = range[0]
@@ -394,6 +469,23 @@ Page {
         tg.markMessagesRead(ids)
     }
 
+    Timer {
+        id: retryJumpTimer
+        interval: 600
+        onTriggered: {
+            chatPage.unreadJumpRequested = false
+            chatPage.tryJumpToUnread()
+        }
+    }
+
+    Timer {
+        id: readArmTimer
+        interval: 1500
+        onTriggered: {
+            chatPage.readArmed = true
+            chatPage.markVisibleRead()
+        }
+    }
     Timer { id: readTimer; interval: 400; onTriggered: chatPage.markVisibleRead() }
     Timer {
         id: readSweep
@@ -406,9 +498,10 @@ Page {
         id: unreadFallbackTimer
         interval: 2500
         onTriggered: {
-            if (chatPage.unreadJumpPending) {
+            if (chatPage.unreadJumpPending && !tg.historyFilling) {
                 chatPage.unreadJumpPending = false
                 messageList.positionViewAtBeginning()
+                readArmTimer.restart()
             }
         }
     }
