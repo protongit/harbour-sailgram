@@ -54,7 +54,7 @@ Page {
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Theme.iconSizeMedium
+                    width: Theme.itemSizeSmall
                     height: width
                     radius: width / 2
                     color: Qt.rgba(((modelData.iconColor >> 16) & 255) / 255,
@@ -64,13 +64,14 @@ Page {
                         anchors.centerIn: parent
                         text: modelData.name.length > 0 ? modelData.name[0].toUpperCase() : "#"
                         color: "white"
-                        font.pixelSize: Theme.fontSizeSmall
+                        font.pixelSize: Theme.fontSizeMedium
                     }
                 }
 
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - Theme.iconSizeMedium - Theme.paddingMedium - unreadBadge.width
+                    width: parent.width - Theme.itemSizeSmall - Theme.paddingMedium
+                           - (unreadBadge.visible ? unreadBadge.width + Theme.paddingMedium : 0)
                     Label {
                         width: parent.width
                         text: modelData.name + (modelData.isClosed ? " (cerrado)" : "")

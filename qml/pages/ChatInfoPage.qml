@@ -9,6 +9,15 @@ Page {
     property real chatId: 0
     property var info: ({})
     property var members: []
+    property var contentTabs: [
+        { "key": "members", "label": "Miembros", "icon": "image://theme/icon-m-people", "filter": "" },
+        { "key": "media", "label": "Media", "icon": "image://theme/icon-m-image", "filter": "searchMessagesFilterPhotoAndVideo" },
+        { "key": "files", "label": "Archivos", "icon": "image://theme/icon-m-document", "filter": "searchMessagesFilterDocument" },
+        { "key": "audio", "label": "Audio", "icon": "image://theme/icon-m-music", "filter": "searchMessagesFilterAudio" },
+        { "key": "links", "label": "Enlaces", "icon": "image://theme/icon-m-link", "filter": "searchMessagesFilterUrl" },
+        { "key": "voice", "label": "Voz", "icon": "image://theme/icon-m-voicemail", "filter": "searchMessagesFilterVoiceNote" },
+        { "key": "gif", "label": "GIF", "icon": "image://theme/icon-m-video", "filter": "searchMessagesFilterAnimation" }
+    ]
 
     function refresh() {
         info = tg.chatInfo(chatId)
@@ -97,6 +106,51 @@ Page {
                 wrapMode: Text.WrapAnywhere
                 color: Theme.highlightColor
                 font.pixelSize: Theme.fontSizeExtraSmall
+            }
+
+            SectionHeader { text: "Contenido" }
+
+            Flickable {
+                width: parent.width
+                height: tabRow.height
+                contentWidth: tabRow.width
+                clip: true
+                Row {
+                    id: tabRow
+                    Repeater {
+                        model: chatInfoPage.contentTabs
+                        delegate: Column {
+                            width: Theme.itemSizeMedium
+                            IconButton {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                icon.source: modelData.icon
+                                onClicked: {
+                                    if (modelData.key === "members") {
+                                        pageStack.push(Qt.resolvedUrl("MembersPage.qml"), {
+                                            chatId: chatInfoPage.chatId,
+                                            title: chatInfoPage.info.title
+                                        })
+                                    } else {
+                                        pageStack.push(Qt.resolvedUrl("ChatMediaPage.qml"), {
+                                            chatId: chatInfoPage.chatId,
+                                            filter: modelData.filter,
+                                            title: modelData.label,
+                                            showMembers: true
+                                        })
+                                    }
+                                }
+                            }
+                            Label {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.label
+                                color: Theme.secondaryColor
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                truncationMode: TruncationMode.Fade
+                            }
+                        }
+                    }
+                }
             }
 
             SectionHeader { text: "Miembros (" + members.length + ")" }

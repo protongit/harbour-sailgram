@@ -36,7 +36,7 @@ Page {
     Connections {
         target: tg
         onFileReady: {
-            if (id === viewer.fileId) {
+            if (fileId === viewer.fileId) {
                 viewer.photoPath = path
                 viewer.fallbackPath = ""
             }

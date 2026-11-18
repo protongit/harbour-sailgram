@@ -93,18 +93,6 @@ Item {
             font.pixelSize: Theme.fontSizeExtraSmall
         }
 
-        // ---- unread divider ----
-        Label {
-            visible: model.showUnreadDivider === true
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Mensajes sin leer"
-            color: Theme.highlightColor
-            font.pixelSize: Theme.fontSizeExtraSmall
-            font.bold: true
-            topPadding: Theme.paddingSmall
-            bottomPadding: Theme.paddingSmall / 2
-        }
-
         // ---- bubble ----
         Row {
             id: bubbleRow
@@ -138,10 +126,10 @@ Item {
                 height: bubbleContent.height + 2 * Theme.paddingSmall
                 radius: Theme.paddingMedium
                 color: isOut ? Theme.rgba(Theme.highlightColor, 0.22)
-                             : (model.isUnread === true ? Theme.rgba(Theme.highlightColor, 0.18)
+                             : (model.isUnread === true ? Theme.rgba(Theme.highlightColor, 0.32)
                                                         : Theme.rgba(Theme.secondaryColor, 0.14))
-                border.width: model.isUnread === true && !isOut ? 1 : 0
-                border.color: Theme.rgba(Theme.highlightColor, 0.45)
+                border.width: model.isUnread === true && !isOut ? 2 : 0
+                border.color: Theme.rgba(Theme.highlightColor, 0.85)
 
                 Column {
                     id: bubbleContent
@@ -824,33 +812,48 @@ Item {
 
             Repeater {
                 model: messageRoot.model.pollOptions
-                delegate: Column {
+                delegate: Rectangle {
                     width: pollCol.width
-                    spacing: 2
-                    Row {
-                        width: parent.width
-                        spacing: Theme.paddingSmall
-                        Label {
-                            width: parent.width - pctLabel.width - Theme.paddingSmall
-                            text: (modelData.isChosen ? "✓ " : "") + modelData.text
-                            wrapMode: Text.Wrap
-                            color: modelData.isChosen ? Theme.highlightColor : Theme.primaryColor
-                            font.pixelSize: Theme.fontSizeSmall
+                    height: optColumn.height + Theme.paddingSmall
+                    radius: Theme.paddingSmall
+                    color: modelData.isChosen ? Theme.rgba(Theme.highlightColor, 0.30)
+                                              : Theme.rgba(Theme.secondaryColor, 0.12)
+                    border.width: modelData.isChosen ? 1 : 0
+                    border.color: Theme.rgba(Theme.highlightColor, 0.7)
+
+                    Column {
+                        id: optColumn
+                        x: Theme.paddingSmall
+                        y: Theme.paddingSmall / 2
+                        width: parent.width - 2 * Theme.paddingSmall
+                        spacing: 2
+                        Row {
+                            width: parent.width
+                            spacing: Theme.paddingSmall
+                            Label {
+                                width: parent.width - pctLabel.width - Theme.paddingSmall
+                                text: (modelData.isChosen ? "✓ " : "") + modelData.text
+                                wrapMode: Text.Wrap
+                                color: Theme.primaryColor
+                                font.pixelSize: Theme.fontSizeSmall
+                            }
+                            Label {
+                                id: pctLabel
+                                text: messageRoot.model.pollTotalVoters > 0
+                                      ? Math.round(100 * modelData.voterCount / messageRoot.model.pollTotalVoters) + "%" : ""
+                                color: Theme.secondaryColor
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                            }
                         }
-                        Label {
-                            id: pctLabel
-                            text: messageRoot.model.pollTotalVoters > 0 ? Math.round(100 * modelData.voterCount / messageRoot.model.pollTotalVoters) + "%" : ""
-                            color: Theme.secondaryColor
-                            font.pixelSize: Theme.fontSizeExtraSmall
+                        ProgressBar {
+                            width: parent.width
+                            height: Theme.paddingSmall
+                            minimumValue: 0
+                            maximumValue: Math.max(1, messageRoot.model.pollTotalVoters)
+                            value: modelData.voterCount
                         }
                     }
-                    ProgressBar {
-                        width: parent.width
-                        height: Theme.paddingSmall
-                        minimumValue: 0
-                        maximumValue: Math.max(1, messageRoot.model.pollTotalVoters)
-                        value: modelData.voterCount
-                    }
+
                     MouseArea {
                         anchors.fill: parent
                         enabled: !messageRoot.model.pollIsClosed
@@ -861,7 +864,8 @@ Item {
 
             Label {
                 width: parent.width
-                text: model.pollTotalVoters + " votos" + (model.pollIsClosed ? " · cerrada" : "") + (model.pollIsAnonymous ? " · anónima" : "")
+                text: model.pollTotalVoters + " votos" + (model.pollIsClosed ? " · cerrada" : "")
+                      + (model.pollIsAnonymous ? " · anónima" : "")
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
             }

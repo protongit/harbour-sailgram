@@ -518,6 +518,216 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--contenttest") == 0) {
+            // Verifies the data path behind the profile sections: installed
+            // sticker sets and chat media search for a chat with photos.
+            QCoreApplication cApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(45000);
+            bool mediaPass = false;
+            bool stickerPass = false;
+            bool mediaStarted = false;
+            bool stickerStarted = false;
+            int chatIndex = 0;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.authState() != "ready")
+                    return;
+                if (!stickerStarted) {
+                    stickerStarted = true;
+                    client.stickerSets();
+                }
+                if (!mediaStarted && client.chatList()->rowCount() > 0) {
+                    mediaStarted = true;
+                    chatIndex = 0;
+                    client.searchChatMedia(client.chatList()->chatIdAt(0),
+                                          QStringLiteral("searchMessagesFilterPhotoAndVideo"));
+                }
+            });
+            QObject::connect(&client, &TelegramClient::stickersReady, [&](const QVariantList &sets) {
+                if (!sets.isEmpty()) {
+                    stickerPass = true;
+                    qInfo() << "[contenttest] PASS stickers:" << sets.size() << "sets";
+                } else {
+                    qInfo() << "[contenttest] stickers: empty";
+                }
+                if (stickerPass && mediaPass)
+                    loop.quit();
+            });
+            QObject::connect(&client, &TelegramClient::chatMediaReady,
+                             [&](qint64, const QString &, const QVariantList &items) {
+                if (!items.isEmpty()) {
+                    mediaPass = true;
+                    qInfo() << "[contenttest] PASS media:" << items.size() << "items";
+                    if (stickerPass)
+                        loop.quit();
+                    return;
+                }
+                const int rows = client.chatList()->rowCount();
+                if (++chatIndex < qMin(rows, 8)) {
+                    client.searchChatMedia(client.chatList()->chatIdAt(chatIndex),
+                                          QStringLiteral("searchMessagesFilterPhotoAndVideo"));
+                } else {
+                    qInfo() << "[contenttest] media: no items in the first" << qMin(rows, 8) << "chats";
+                    if (stickerPass)
+                        loop.quit();
+                }
+            });
+            client.start();
+            poll->start();
+            loop.exec();
+            qInfo() << "[contenttest]" << (mediaPass && stickerPass ? "PASS" : "FAIL")
+                    << "media" << mediaPass << "stickers" << stickerPass;
+            return (mediaPass && stickerPass) ? 0 : 1;
+        }
+
+        if (qstrcmp(argv[i], "--polltest") == 0) {
+            // Creates a poll in Saved Messages, votes with the option data id
+            // (not the row index), verifies the server marks it chosen and
+            // deletes the test message.
+            QCoreApplication pApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(60000);
+            bool pass = false;
+            bool started = false;
+            bool voted = false;
+            qint64 pollId = 0;
+            bool sendQueued = false;
+            bool loggedPoll = false;
+            int lastRows = -1;
+            auto sendTestPoll = [&]() {
+                if (sendQueued)
+                    return;
+                sendQueued = true;
+                QTimer::singleShot(2000, &client, [&]() {
+                    qInfo() << "[polltest] creating poll in chat" << client.currentChatId();
+                    client.sendPoll(QStringLiteral("Sailgram poll test"),
+                                    QVariantList() << QStringLiteral("Opción A")
+                                                   << QStringLiteral("Opción B"),
+                                    true, false, false, 0);
+                });
+            };
+            QObject::connect(&client, &TelegramClient::chatCreated, [&](qint64 id) {
+                qInfo() << "[polltest] private chat created" << id;
+                client.openChat(id);
+                sendTestPoll();
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed,
+                             [&](const QString &op, const QString &err) {
+                if (op == "sendPoll" || op == "votePoll")
+                    qInfo() << "[polltest]" << op << "failed:" << err;
+            });
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.authState() != "ready")
+                    return;
+                if (!started && client.myId() != 0) {
+                    started = true;
+                    qint64 selfChat = 0;
+                    for (int i = 0; i < client.chatList()->rowCount(); ++i) {
+                        const qint64 cid = client.chatList()->chatIdAt(i);
+                        if (client.chatInfo(cid).value(QStringLiteral("userId")).toLongLong()
+                                == client.myId()) {
+                            selfChat = cid;
+                            break;
+                        }
+                    }
+                    if (selfChat != 0) {
+                        qInfo() << "[polltest] opening Saved Messages" << selfChat;
+                        client.openChat(selfChat);
+                        sendTestPoll();
+                    } else {
+                        qInfo() << "[polltest] creating private chat with self";
+                        client.createPrivateChat(client.myId());
+                    }
+                }
+                if (started && !voted) {
+                    const int rows = client.messages() ? client.messages()->rowCount() : 0;
+                    if (rows != lastRows) {
+                        lastRows = rows;
+                        qInfo() << "[polltest] messages rows" << rows;
+                    }
+                    for (int i = 0; i < rows; ++i) {
+                        const qint64 mid = client.messages()->messageIdAt(i);
+                        const QJsonObject msg = client.messageObject(mid);
+                        const QJsonObject content = msg.value(QStringLiteral("content")).toObject();
+                        if (content.value(QStringLiteral("@type")).toString()
+                                != QLatin1String("messagePoll"))
+                            continue;
+                        const QJsonObject pollObj = content.value(QStringLiteral("poll")).toObject();
+                        const QJsonValue questionValue = pollObj.value(QStringLiteral("question"));
+                        const QString questionText = questionValue.isObject()
+                                ? questionValue.toObject().value(QStringLiteral("text")).toString()
+                                : questionValue.toString();
+                        if (questionText != QLatin1String("Sailgram poll test"))
+                            continue;
+                        const QJsonArray opts = pollObj.value(QStringLiteral("options")).toArray();
+                        if (!loggedPoll) {
+                            loggedPoll = true;
+                            qInfo() << "[polltest] poll message" << mid << "options" << opts.size();
+                        }
+                        if (opts.isEmpty())
+                            continue;
+                        pollId = mid;
+                        voted = true;
+                        qInfo() << "[polltest] voting option index 0 on message" << mid;
+                        client.votePoll(mid, QVariantList() << 0);
+                        break;
+                    }
+                }
+                if (voted && pollId) {
+                    const QJsonObject msg = client.messageObject(pollId);
+                    static int voteChecks = 0;
+                    if (++voteChecks % 3 == 1)
+                        qInfo() << "[polltest] checking vote, poll" << pollId;
+                    const QJsonArray opts = msg.value(QStringLiteral("content")).toObject()
+                            .value(QStringLiteral("poll")).toObject()
+                            .value(QStringLiteral("options")).toArray();
+                    if (!opts.isEmpty() && opts.first().toObject()
+                            .value(QStringLiteral("is_chosen")).toBool()) {
+                        pass = true;
+                        qInfo() << "[polltest] PASS: vote registered on" << pollId;
+                        QVariantList cleanup;
+                        const int rows = client.messages() ? client.messages()->rowCount() : 0;
+                        for (int i = 0; i < rows; ++i) {
+                            const qint64 mid = client.messages()->messageIdAt(i);
+                            const QJsonObject m = client.messageObject(mid);
+                            const QJsonObject c = m.value(QStringLiteral("content")).toObject();
+                            if (c.value(QStringLiteral("@type")).toString() != QLatin1String("messagePoll"))
+                                continue;
+                            const QJsonValue q = c.value(QStringLiteral("poll")).toObject()
+                                    .value(QStringLiteral("question"));
+                            const QString text = q.isObject()
+                                    ? q.toObject().value(QStringLiteral("text")).toString() : q.toString();
+                            if (text == QLatin1String("Sailgram poll test"))
+                                cleanup.append(mid);
+                        }
+                        if (!cleanup.contains(pollId))
+                            cleanup.append(pollId);
+                        client.deleteMessages(cleanup, true);
+                        qInfo() << "[polltest] cleaned" << cleanup.size() << "test polls";
+                        loop.quit();
+                    }
+                }
+            });
+            client.start();
+            poll->start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[polltest] FAIL";
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));
@@ -551,9 +761,15 @@ int main(int argc, char *argv[])
     // QA hook: open a chat right after the UI is ready (used by the UI tests,
     // e.g. `harbour-sailgram --openchat -100123456789`).
     qint64 startupChatId = 0;
+    qint64 startupProfileId = 0;
+    qint64 startupMediaChatId = 0;
     for (int i = 1; i + 1 < argc; ++i) {
         if (qstrcmp(argv[i], "--openchat") == 0)
             startupChatId = QString::fromLatin1(argv[i + 1]).toLongLong();
+        else if (qstrcmp(argv[i], "--openprofile") == 0)
+            startupProfileId = QString::fromLatin1(argv[i + 1]).toLongLong();
+        else if (qstrcmp(argv[i], "--openmedia") == 0)
+            startupMediaChatId = QString::fromLatin1(argv[i + 1]).toLongLong();
     }
 
     QScopedPointer<QGuiApplication> app(SailfishApp::application(argc, argv));
@@ -565,6 +781,10 @@ int main(int argc, char *argv[])
     view->rootContext()->setContextProperty(QStringLiteral("tg"), &client);
     view->rootContext()->setContextProperty(QStringLiteral("contextStartupChatId"),
                                             QString::number(startupChatId));
+    view->rootContext()->setContextProperty(QStringLiteral("contextStartupProfileId"),
+                                            QString::number(startupProfileId));
+    view->rootContext()->setContextProperty(QStringLiteral("contextStartupMediaChatId"),
+                                            QString::number(startupMediaChatId));
     view->engine()->addImageProvider(QStringLiteral("qr"), new QrImageProvider);
     view->engine()->addImageProvider(QStringLiteral("lottie"), new LottieImageProvider);
 

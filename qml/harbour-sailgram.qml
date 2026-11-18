@@ -12,6 +12,8 @@ ApplicationWindow {
 
     property bool _navigating: false
     property real startupChatId: Number(contextStartupChatId)
+    property real startupProfileId: Number(contextStartupProfileId)
+    property real startupMediaChatId: Number(contextStartupMediaChatId)
     property real pendingOpenChatId: 0
 
     function navigate() {
@@ -94,6 +96,27 @@ ApplicationWindow {
         startupChatId = 0
     }
 
+    function openStartupExtra() {
+        if (tg.authState !== "ready" || pageStack.busy)
+            return
+        if (startupProfileId !== 0) {
+            var uid = startupProfileId
+            startupProfileId = 0
+            pageStack.push(Qt.resolvedUrl("pages/ProfilePage.qml"), { userId: uid })
+            return
+        }
+        if (startupMediaChatId !== 0) {
+            var cid = startupMediaChatId
+            startupMediaChatId = 0
+            pageStack.push(Qt.resolvedUrl("pages/ChatMediaPage.qml"), {
+                chatId: cid,
+                filter: "searchMessagesFilterPhotoAndVideo",
+                title: "Media",
+                showMembers: true
+            })
+        }
+    }
+
     function checkPendingOpenChat() {
         if (tg.authState !== "ready")
             return
@@ -139,6 +162,13 @@ ApplicationWindow {
     }
     // Test hook (see --openchat); no applicationActive requirement so it also
     // works when the UI is launched from an SSH session.
+    Timer {
+        id: startupExtraTimer
+        interval: 1000
+        repeat: true
+        running: (app.startupProfileId !== 0 || app.startupMediaChatId !== 0) && tg.authState === "ready"
+        onTriggered: app.openStartupExtra()
+    }
     Timer {
         id: startupChatTimer
         interval: 1000

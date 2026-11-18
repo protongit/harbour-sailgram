@@ -234,3 +234,38 @@ $ harbour-sailgram --secrettest
 El test usa el propio usuario para no crear un chat real; demuestra que la
 petición llega a TDLib y que los errores se propagan a la UI (`operationFailed`).
 En el perfil de otra persona aparece la acción **Chat secreto**.
+
+## Bloque UI v0.3.24 (permisos, secciones, encuestas)
+
+Permisos de Sailjail añadidos (necesarios en la app instalada):
+`Camera;Microphone;Audio;Location`.
+
+```
+$ harbour-sailgram --contenttest
+[contenttest] PASS stickers: 29 sets
+[contenttest] PASS media: 100 items
+[contenttest] PASS media true stickers true
+
+$ harbour-sailgram --polltest
+[polltest] voting option index 0 on message 98251571200
+[polltest] PASS: vote registered on 98251571200
+[polltest] cleaned 4 test polls
+
+$ harbour-sailgram --qmlcheck
+[qmlcheck] 53 files, 0 errors
+```
+
+La encuesta se crea en Saved Messages, se vota y se borra (incluidas las
+encuestas de pruebas anteriores). El voto usa índices 0-based, como exige
+`setPollAnswer`; la UI lee `formattedText` para pregunta y opciones.
+
+Pruebas visuales/de páginas:
+
+```
+--openprofile <user_id>   abre un perfil (probado sin errores QML)
+--openmedia <chat_id>     abre Media del chat (probado sin errores QML)
+```
+
+`searchChatMedia` devuelve fotos, vídeos, GIF, documentos, audio, voz y enlaces.
+El fallo de `fileReady` (se leía `id` en vez de `fileId`) está corregido en
+MediaViewerPage, VideoPlayerPage y ChatMediaPage.

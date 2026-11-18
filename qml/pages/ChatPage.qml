@@ -26,6 +26,7 @@ Page {
     property bool readArmed: false
     property real lastMarkedMessageId: 0
     readonly property bool isForum: tg.currentChatIsForum
+    readonly property real headerAvatarSize: Math.min(Theme.itemSizeMedium, 72)
     property alias messageList: messageList
 
     onStatusChanged: {
@@ -119,13 +120,11 @@ Page {
             width: parent.width
             title: tg.currentChatTitle
             description: tg.currentChatStatus
-            rightMargin: Theme.horizontalPageMargin
-                         + (1 + (tg.currentChatType === "private" ? 1 : 0)
-                            + (chatPage.isForum ? 1 : 0)) * (Theme.iconSizeMedium + Theme.paddingSmall)
+            rightMargin: Theme.horizontalPageMargin + chatPage.headerAvatarSize + Theme.paddingMedium
             Avatar {
                 parent: header.extraContent
                 anchors.verticalCenter: parent.verticalCenter
-                size: Math.min(Theme.itemSizeSmall, 54)
+                size: chatPage.headerAvatarSize
                 photoPath: { var r = tg.avatarRevision; return tg.currentChatPhoto }
                 initials: tg.chatInitials(tg.currentChatTitle)
                 colorIndex: tg.avatarColor(tg.currentChatTitle)
@@ -176,42 +175,6 @@ Page {
                 if (chatSearchField.text !== "" || currentIndex > 0)
                     tg.searchInChatFiltered(chatSearchField.text, currentFilter)
             }
-        }
-    }
-
-    Row {
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: Theme.paddingMedium
-        anchors.rightMargin: Theme.horizontalPageMargin
-        spacing: Theme.paddingSmall
-        z: 5
-
-        IconButton {
-            icon.source: chatPage.searchMode ? "image://theme/icon-m-close" : "image://theme/icon-m-search"
-            onClicked: {
-                chatPage.searchMode = !chatPage.searchMode
-                if (chatPage.searchMode)
-                    chatSearchField.forceActiveFocus()
-                else
-                    tg.searchInChat("")
-            }
-        }
-        IconButton {
-            visible: tg.currentChatType === "private"
-            icon.source: "image://theme/icon-m-phone"
-            onClicked: {
-                var info = tg.chatInfo(chatPage.chatId)
-                if (info.userId) {
-                    tg.startCall(info.userId, false)
-                    pageStack.push(Qt.resolvedUrl("CallPage.qml"))
-                }
-            }
-        }
-        IconButton {
-            visible: chatPage.isForum
-            icon.source: "image://theme/icon-m-chat"
-            onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
         }
     }
 
@@ -314,6 +277,60 @@ Page {
         delegate: MessageDelegate {
             hostPage: chatPage
             stack: pageStack
+        }
+
+        PullDownMenu {
+            MenuItem {
+                text: "Buscar en el chat"
+                onClicked: {
+                    chatPage.searchMode = true
+                    chatSearchField.forceActiveFocus()
+                }
+            }
+            MenuItem {
+                text: "Llamada de voz"
+                visible: tg.currentChatType === "private"
+                onClicked: {
+                    var info = tg.chatInfo(chatPage.chatId)
+                    if (info.userId) {
+                        tg.startCall(info.userId, false)
+                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                    }
+                }
+            }
+            MenuItem {
+                text: "Videollamada"
+                visible: tg.currentChatType === "private"
+                onClicked: {
+                    var info = tg.chatInfo(chatPage.chatId)
+                    if (info.userId) {
+                        tg.startCall(info.userId, true)
+                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                    }
+                }
+            }
+            MenuItem {
+                text: "Temas del foro"
+                visible: chatPage.isForum
+                onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
+            }
+            MenuItem {
+                text: "Información del chat"
+                onClicked: chatPage.openInfo()
+            }
+            MenuItem {
+                text: "Silenciar / activar notificaciones"
+                onClicked: tg.toggleMuteChat(chatPage.chatId)
+            }
+            MenuItem {
+                text: (tg.currentChatType === "private" || tg.currentChatType === "secret")
+                      ? "Eliminar chat"
+                      : (tg.chatInfo(chatPage.chatId).isChannel === true ? "Salir del canal" : "Salir del grupo")
+                onClicked: deleteRemorse.execute(
+                    (tg.currentChatType === "private" || tg.currentChatType === "secret")
+                        ? "Eliminando chat" : "Saliendo del chat",
+                    function() { tg.deleteCurrentChat() })
+            }
         }
 
         VerticalScrollDecorator {}
@@ -813,7 +830,10 @@ Page {
 
     function handleAttachment(key) {
         switch (key) {
-        case "photo": pageStack.replace(imagePickerComponent); break
+        case "photos":
+            pageStack.pop()
+            albumTimer.restart()
+            break
         case "video": pageStack.replace(videoPickerComponent); break
         case "music": pageStack.replace(musicPickerComponent); break
         case "document": pageStack.replace(documentPickerComponent); break
@@ -821,10 +841,7 @@ Page {
         case "poll": pageStack.replace(Qt.resolvedUrl("NewPollPage.qml")); break
         case "contact": pageStack.replace(Qt.resolvedUrl("ContactsPage.qml"), { shareMode: true }); break
         case "videonote": pageStack.replace(Qt.resolvedUrl("VideoNotePage.qml")); break
-        case "album":
-            pageStack.pop()
-            albumTimer.restart()
-            break
+
         case "location":
             pageStack.pop()
             locationTimer.restart()
@@ -841,7 +858,14 @@ Page {
     }
 
     Timer { id: albumTimer; interval: 350; onTriggered: albumPicker.open() }
-    Timer { id: locationTimer; interval: 350; onTriggered: positionSource.update() }
+    Timer {
+        id: locationTimer
+        interval: 350
+        onTriggered: {
+            positionSource.active = true
+            positionSource.update()
+        }
+    }
     Timer { id: liveTimer; interval: 350; onTriggered: liveLocationDialog.open() }
     Timer { id: voiceTimer; interval: 350; onTriggered: voiceDialog.open() }
 
@@ -929,7 +953,9 @@ Page {
                 if (p !== "")
                     paths.push(p)
             }
-            if (paths.length > 0)
+            if (paths.length === 1)
+                tg.sendPhoto(paths[0], "")
+            else if (paths.length > 1)
                 tg.sendAlbum(paths, "")
         }
     }
@@ -1053,7 +1079,10 @@ Page {
             translationDialog.translatedText = translatedText
             translationDialog.open()
         }
-        onBotLocationRequested: positionSource.update()
+        onBotLocationRequested: {
+            positionSource.active = true
+            positionSource.update()
+        }
         onInlineResultsReady: {
             inlineQueryId = queryId
             inlineResults = results
@@ -1065,6 +1094,8 @@ Page {
                 chatPage.liveActive = false
                 chatPage.livePendingPeriod = 0
                 positionSource.active = false
+            } else if (op === "chatDeleted") {
+                pageStack.pop()
             }
         }
     }
@@ -1368,4 +1399,6 @@ Page {
         }
         onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)
     }
+
+    RemorsePopup { id: deleteRemorse }
 }

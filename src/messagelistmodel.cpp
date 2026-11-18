@@ -27,6 +27,13 @@ int MessageListModel::rowOf(qint64 messageId) const
     return m_ids.indexOf(messageId);
 }
 
+static QString formattedTextValue(const QJsonValue &v)
+{
+    if (v.isObject())
+        return v.toObject().value(QStringLiteral("text")).toString();
+    return v.toString();
+}
+
 static QString contentTypeOf(const QJsonObject &content)
 {
     const QString t = content.value(QStringLiteral("@type")).toString();
@@ -342,17 +349,18 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
         return loc.value(QStringLiteral("longitude")).toDouble();
     }
     case PollQuestionRole:
-        return content.value(QStringLiteral("poll")).toObject().value(QStringLiteral("question")).toString();
+        return formattedTextValue(content.value(QStringLiteral("poll")).toObject()
+                                 .value(QStringLiteral("question")));
     case PollOptionsRole: {
         const QJsonArray opts = content.value(QStringLiteral("poll")).toObject().value(QStringLiteral("options")).toArray();
         QVariantList list;
         for (const QJsonValue &v : opts) {
             const QJsonObject o = v.toObject();
             QVariantMap m;
-            m.insert(QStringLiteral("text"), o.value(QStringLiteral("text")).toString());
+            m.insert(QStringLiteral("text"), formattedTextValue(o.value(QStringLiteral("text"))));
             m.insert(QStringLiteral("voterCount"), o.value(QStringLiteral("voter_count")).toInt());
             m.insert(QStringLiteral("isChosen"), o.value(QStringLiteral("is_chosen")).toBool());
-            m.insert(QStringLiteral("data"), o.value(QStringLiteral("data")).toString());
+            m.insert(QStringLiteral("data"), o.value(QStringLiteral("id")).toString());
             list.append(m);
         }
         return list;

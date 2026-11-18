@@ -14,8 +14,7 @@ Page {
         anchors.fill: parent
         clip: true
         model: [
-            { "key": "photo", "label": "Foto" },
-            { "key": "album", "label": "Álbum (varias fotos)" },
+            { "key": "photos", "label": "Fotos (una o varias)" },
             { "key": "video", "label": "Vídeo" },
             { "key": "music", "label": "Música / audio" },
             { "key": "document", "label": "Archivo" },

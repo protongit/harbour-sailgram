@@ -3,11 +3,19 @@ import Sailfish.Silica 1.0
 import "../components"
 
 Page {
+    id: profilePage
     objectName: "ProfilePage"
     allowedOrientations: defaultAllowedOrientations
 
     property real userId: 0
     property var info: ({})
+    property var contentTabs: [
+        { "key": "media", "label": "Media", "icon": "image://theme/icon-m-image", "filter": "searchMessagesFilterPhotoAndVideo" },
+        { "key": "files", "label": "Archivos", "icon": "image://theme/icon-m-document", "filter": "searchMessagesFilterDocument" },
+        { "key": "links", "label": "Enlaces", "icon": "image://theme/icon-m-link", "filter": "searchMessagesFilterUrl" },
+        { "key": "audio", "label": "Audio", "icon": "image://theme/icon-m-music", "filter": "searchMessagesFilterAudio" },
+        { "key": "voice", "label": "Voz", "icon": "image://theme/icon-m-voicemail", "filter": "searchMessagesFilterVoiceNote" }
+    ]
 
     function refresh() {
         info = tg.userInfo(userId)
@@ -81,6 +89,42 @@ Page {
             DetailItem {
                 label: "Biografía"
                 value: info.bio !== "" ? info.bio : "—"
+            }
+
+            SectionHeader { text: "Contenido" }
+
+            Flickable {
+                width: parent.width
+                height: tabRow.height
+                contentWidth: tabRow.width
+                clip: true
+                Row {
+                    id: tabRow
+                    Repeater {
+                        model: profilePage.contentTabs
+                        delegate: Column {
+                            width: Theme.itemSizeMedium
+                            IconButton {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                icon.source: modelData.icon
+                                onClicked: pageStack.push(Qt.resolvedUrl("ChatMediaPage.qml"), {
+                                    chatId: profilePage.userId,
+                                    filter: modelData.filter,
+                                    title: modelData.label,
+                                    showMembers: false
+                                })
+                            }
+                            Label {
+                                width: parent.width
+                                horizontalAlignment: Text.AlignHCenter
+                                text: modelData.label
+                                color: Theme.secondaryColor
+                                font.pixelSize: Theme.fontSizeExtraSmall
+                                truncationMode: TruncationMode.Fade
+                            }
+                        }
+                    }
+                }
             }
 
             Button {

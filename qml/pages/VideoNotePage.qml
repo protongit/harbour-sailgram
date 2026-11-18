@@ -16,7 +16,8 @@ Page {
         position: Camera.FrontFace
         videoRecorder {
             outputLocation: "file://" + tg.dataDir() + "/videonote-" + Date.now() + ".mp4"
-            resolution: "640x640"
+            // QVGA crops to a square in the viewer and is supported everywhere.
+            resolution: "640x480"
             frameRate: 30
         }
         onCameraStateChanged: {
@@ -24,6 +25,8 @@ Page {
                 camera.searchAndLock()
         }
     }
+
+    Component.onCompleted: camera.start()
 
     Rectangle {
         anchors.fill: parent
@@ -38,8 +41,19 @@ Page {
 
         BusyIndicator {
             anchors.centerIn: parent
-            running: camera.cameraState !== Camera.ActiveState
+            running: camera.cameraState === Camera.LoadingState
+                    || camera.cameraState === Camera.UnloadedState
             size: BusyIndicatorSize.Large
+        }
+
+        Label {
+            anchors.centerIn: parent
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            horizontalAlignment: Text.AlignHCenter
+            visible: camera.cameraState === Camera.UnavailableState
+            text: "Cámara no disponible. Comprueba que ninguna otra aplicación la esté usando y que Sailgram tiene permiso de cámara."
+            wrapMode: Text.Wrap
+            color: "white"
         }
 
         Label {

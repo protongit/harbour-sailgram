@@ -189,6 +189,7 @@ public:
     Q_INVOKABLE void toggleMuteChat(qint64 chatId);
     Q_INVOKABLE void deleteChatHistory(qint64 chatId, bool revoke);
     Q_INVOKABLE void leaveChat(qint64 chatId);
+    Q_INVOKABLE void deleteCurrentChat();
     Q_INVOKABLE void joinChat(qint64 chatId);
     Q_INVOKABLE void joinChatByLink(const QString &link);
     Q_INVOKABLE void createPrivateChat(qint64 userId);
@@ -310,6 +311,8 @@ public:
     // ---- group management ----
     Q_INVOKABLE QVariantMap chatFullInfo(qint64 chatId);
     Q_INVOKABLE void loadChatMembers(qint64 chatId, const QString &query);
+    Q_INVOKABLE void searchChatMedia(qint64 chatId, const QString &filter);
+    Q_INVOKABLE QString downloadPath(int fileId) const { return filePath(fileId); }
     Q_INVOKABLE void setChatMemberStatus(qint64 chatId, qint64 userId, const QString &status);
     Q_INVOKABLE void addChatMembers(qint64 chatId, const QVariantList &userIds);
     Q_INVOKABLE void createInviteLink(qint64 chatId);
@@ -458,6 +461,7 @@ signals:
     void storageReady(const QVariantMap &statsData);
     void stickersReady(const QVariantList &sets);
     void membersReady(const QVariantList &membersList);
+    void chatMediaReady(qint64 chatId, const QString &filter, const QVariantList &items);
     void adminsReady(const QVariantMap &admins);
     void statisticsReady(const QVariantMap &statsData);
     void eventsReady(const QVariantList &eventsList);
@@ -494,6 +498,7 @@ private:
     QJsonObject inputMessageText(const QString &text) const;
     QJsonObject inputFile(const QString &pathOrId) const;
     QString mediaCaption(const QJsonObject &content) const;
+    QVariantMap mediaItem(const QJsonObject &message);
     void updateBotKeyboard(const QJsonObject &message);
     void clearBotKeyboard();
 

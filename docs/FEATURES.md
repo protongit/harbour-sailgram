@@ -22,7 +22,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 |---|---|---|
 | Lista ordenada por actividad | ✅ | TDLib chat positions |
 | Chats fijados | ✅ | toggleChatIsPinned |
-| Contadores de no leídos | ✅ | + menciones, separador "Mensajes sin leer" y resaltado |
+| Contadores de no leídos | ✅ | + menciones; los pendientes se resaltan (borde y fondo más intensos), sin rótulo |
 | Silenciar chats | ✅ | |
 | Borradores (preview y guardado) | ✅ | setChatDraftMessage |
 | Chats archivados | ✅ | ArchivePage |
@@ -54,20 +54,24 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 | Traducir mensajes | ✅ | translateMessageText + diálogo |
 | Mensajes de pago/estrellas | 🔶 | Visualización de facturas/pagos ✅; el flujo de compra requiere proveedor de pagos (no disponible en Sailfish) |
 
+| Menú del chat (pulley) | ✅ | Sin iconos de buscar/temas en la cabecera: menú desplegable con buscar, llamada/vídeo, temas, info, silenciar y **eliminar chat / salir del grupo o canal** |
+| Avatar de cabecera | ✅ | Avatar mayor (hasta 72 px) en grupos, canales y contactos |
+| Secciones de contenido | ✅ | Contactos: Media/Archivos/Enlaces/Audio/Voz. Grupos/canales: Miembros/Media/Archivos/Audio/Enlaces/Voz/GIF (ChatMediaPage) |
+
 ## Multimedia
 | Funcionalidad | Estado | Notas |
 |---|---|---|
-| Fotos (enviar/recibir/ver) | ✅ | Pickers + MediaViewerPage |
+| Fotos (enviar/recibir/ver) | ✅ | Selector unificado "Fotos (una o varias)": una foto → foto, varias → álbum; MediaViewerPage |
 | Vídeos (enviar/recibir/reproducir) | ✅ | VideoPlayerPage |
 | GIFs/animaciones | ✅ | como vídeo |
 | Audio/música | ✅ | reproducción QtMultimedia |
-| Notas de voz (grabar/enviar/reproducir) | ✅ | Grabación OGG/Opus (contenedor "ogg"), envío verificado + forma de onda |
-| Videomensajes (redondos) | ✅ | Grabación con cámara (VideoNotePage) + envío |
+| Notas de voz (grabar/enviar/reproducir) | ✅ | Grabación OGG/Opus (contenedor "ogg"), permiso `Microphone`, envío verificado + forma de onda |
+| Videomensajes (redondos) | ✅ | Cámara arrancada explícitamente, permisos `Camera`+`Microphone`, vista previa y grabación |
 | Documentos/archivos | ✅ | envío, descarga, guardar en Downloads |
-| Stickers | ✅ | Estáticos WebP, vídeo WebM y animados TGS (Lottie vía rlottie) |
-| Ubicación (enviar/ver) | ✅ | PositionSource; abrir en mapa externo |
+| Stickers | ✅ | Estáticos WebP, vídeo WebM y animados TGS (rlottie); selector por **sets instalados**, recientes y envío |
+| Ubicación (enviar/ver) | ✅ | PositionSource + permiso `Location`; estática y en vivo (15 min/1 h/8 h); mapa externo |
 | Compartir contacto | ✅ | |
-| Encuestas (crear/votar/cerrar) | ✅ | Regulares, multirrespuesta y quiz con respuesta correcta |
+| Encuestas (crear/votar/cerrar) | ✅ | Pregunta/opciones `formattedText`, votación por índice con opción clicable, resultados en vivo |
 | Descargas con progreso | ✅ | |
 | Álbumes (varias fotos) | ✅ | sendMessageAlbum + MultiImagePickerDialog |
 
@@ -83,8 +87,8 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 |---|---|---|
 | Crear grupo | ✅ | |
 | Crear canal | ✅ | |
-| Info de grupo/canal (descripción, miembros) | ✅ | ChatInfoPage |
-| Lista de miembros | ✅ | |
+| Info de grupo/canal (descripción, miembros) | ✅ | ChatInfoPage + secciones **Miembros/Media/Archivos/Audio/Enlaces/Voz/GIF** |
+| Lista de miembros | ✅ | ChatInfoPage y MembersPage (avatares, estado, abrir perfil) |
 | Administradores | ✅ | Ver, promover y degradar desde lista de miembros |
 | Expulsar/banear miembros | ✅ | Menú contextual de miembros |
 | Añadir miembros | ✅ | AddMembersPage |
