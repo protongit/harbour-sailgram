@@ -110,70 +110,131 @@ Page {
         }
     }
 
-    // ---- header ----
-    Column {
-        id: topArea
+    // ---- header (inside a SilicaFlickable so the pulley menu works) ----
+    SilicaFlickable {
+        id: headerFlick
         width: parent.width
+        height: topArea.height
+        contentHeight: topArea.height
 
-        PageHeader {
-            id: header
-            width: parent.width
-            title: tg.currentChatTitle
-            description: tg.currentChatStatus
-            rightMargin: Theme.horizontalPageMargin + chatPage.headerAvatarSize + Theme.paddingMedium
-            Avatar {
-                parent: header.extraContent
-                anchors.verticalCenter: parent.verticalCenter
-                size: chatPage.headerAvatarSize
-                photoPath: { var r = tg.avatarRevision; return tg.currentChatPhoto }
-                initials: tg.chatInitials(tg.currentChatTitle)
-                colorIndex: tg.avatarColor(tg.currentChatTitle)
+        PullDownMenu {
+            MenuItem {
+                text: "Buscar en el chat"
+                onClicked: {
+                    chatPage.searchMode = true
+                    chatSearchField.forceActiveFocus()
+                }
             }
-            MouseArea {
-                anchors.fill: parent
+            MenuItem {
+                text: "Llamada de voz"
+                visible: tg.currentChatType === "private"
+                onClicked: {
+                    var info = tg.chatInfo(chatPage.chatId)
+                    if (info.userId) {
+                        tg.startCall(info.userId, false)
+                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                    }
+                }
+            }
+            MenuItem {
+                text: "Videollamada"
+                visible: tg.currentChatType === "private"
+                onClicked: {
+                    var info = tg.chatInfo(chatPage.chatId)
+                    if (info.userId) {
+                        tg.startCall(info.userId, true)
+                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
+                    }
+                }
+            }
+            MenuItem {
+                text: "Temas del foro"
+                visible: chatPage.isForum
+                onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
+            }
+            MenuItem {
+                text: "Información del chat"
                 onClicked: chatPage.openInfo()
             }
-        }
-
-        SearchField {
-            id: chatSearchField
-            width: parent.width
-            visible: chatPage.searchMode
-            placeholderText: "Buscar en este chat"
-            EnterKey.iconSource: "image://theme/icon-m-search"
-            EnterKey.onClicked: tg.searchInChatFiltered(text, searchFilter.currentFilter)
-            onTextChanged: {
-                if (text.length === 0)
-                    tg.searchInChat("")
+            MenuItem {
+                text: "Silenciar / activar notificaciones"
+                onClicked: tg.toggleMuteChat(chatPage.chatId)
+            }
+            MenuItem {
+                text: (tg.currentChatType === "private" || tg.currentChatType === "secret")
+                      ? "Eliminar chat"
+                      : (tg.chatInfo(chatPage.chatId).isChannel === true ? "Salir del canal" : "Salir del grupo")
+                onClicked: deleteRemorse.execute(
+                    (tg.currentChatType === "private" || tg.currentChatType === "secret")
+                        ? "Eliminando chat" : "Saliendo del chat",
+                    function() { tg.deleteCurrentChat() })
             }
         }
 
-        ComboBox {
-            id: searchFilter
+        Column {
+            id: topArea
             width: parent.width
-            visible: chatPage.searchMode
-            label: "Filtro"
-            property string currentFilter: "searchMessagesFilterEmpty"
-            menu: ContextMenu {
-                MenuItem { text: "Todos los mensajes" }
-                MenuItem { text: "Fotos" }
-                MenuItem { text: "Vídeos" }
-                MenuItem { text: "Documentos" }
-                MenuItem { text: "Audio" }
-                MenuItem { text: "Notas de voz" }
-                MenuItem { text: "Enlaces" }
-                MenuItem { text: "Menciones" }
-                MenuItem { text: "Mensajes fijados" }
+
+            PageHeader {
+                id: header
+                width: parent.width
+                title: tg.currentChatTitle
+                description: tg.currentChatStatus
+                rightMargin: Theme.horizontalPageMargin + chatPage.headerAvatarSize + Theme.paddingMedium
+                Avatar {
+                    parent: header.extraContent
+                    anchors.verticalCenter: parent.verticalCenter
+                    size: chatPage.headerAvatarSize
+                    photoPath: { var r = tg.avatarRevision; return tg.currentChatPhoto }
+                    initials: tg.chatInitials(tg.currentChatTitle)
+                    colorIndex: tg.avatarColor(tg.currentChatTitle)
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: chatPage.openInfo()
+                }
             }
-            onCurrentIndexChanged: {
-                var filters = ["searchMessagesFilterEmpty", "searchMessagesFilterPhoto",
-                               "searchMessagesFilterVideo", "searchMessagesFilterDocument",
-                               "searchMessagesFilterAudio", "searchMessagesFilterVoiceNote",
-                               "searchMessagesFilterUrl", "searchMessagesFilterMention",
-                               "searchMessagesFilterPinned"]
-                currentFilter = filters[currentIndex] || "searchMessagesFilterEmpty"
-                if (chatSearchField.text !== "" || currentIndex > 0)
-                    tg.searchInChatFiltered(chatSearchField.text, currentFilter)
+
+            SearchField {
+                id: chatSearchField
+                width: parent.width
+                visible: chatPage.searchMode
+                placeholderText: "Buscar en este chat"
+                EnterKey.iconSource: "image://theme/icon-m-search"
+                EnterKey.onClicked: tg.searchInChatFiltered(text, searchFilter.currentFilter)
+                onTextChanged: {
+                    if (text.length === 0)
+                        tg.searchInChat("")
+                }
+            }
+
+            ComboBox {
+                id: searchFilter
+                width: parent.width
+                visible: chatPage.searchMode
+                label: "Filtro"
+                property string currentFilter: "searchMessagesFilterEmpty"
+                menu: ContextMenu {
+                    MenuItem { text: "Todos los mensajes" }
+                    MenuItem { text: "Fotos" }
+                    MenuItem { text: "Vídeos" }
+                    MenuItem { text: "Documentos" }
+                    MenuItem { text: "Audio" }
+                    MenuItem { text: "Notas de voz" }
+                    MenuItem { text: "Enlaces" }
+                    MenuItem { text: "Menciones" }
+                    MenuItem { text: "Mensajes fijados" }
+                }
+                onCurrentIndexChanged: {
+                    var filters = ["searchMessagesFilterEmpty", "searchMessagesFilterPhoto",
+                                   "searchMessagesFilterVideo", "searchMessagesFilterDocument",
+                                   "searchMessagesFilterAudio", "searchMessagesFilterVoiceNote",
+                                   "searchMessagesFilterUrl", "searchMessagesFilterMention",
+                                   "searchMessagesFilterPinned"]
+                    currentFilter = filters[currentIndex] || "searchMessagesFilterEmpty"
+                    if (chatSearchField.text !== "" || currentIndex > 0)
+                        tg.searchInChatFiltered(chatSearchField.text, currentFilter)
+                }
             }
         }
     }
@@ -181,7 +242,7 @@ Page {
     // ---- topic banner (forums) ----
     Rectangle {
         id: topicBanner
-        anchors.top: topArea.bottom
+        anchors.top: headerFlick.bottom
         width: parent.width
         height: visible ? topicRow.height + 2 * Theme.paddingSmall : 0
         visible: tg.currentTopicId !== 0
@@ -277,60 +338,6 @@ Page {
         delegate: MessageDelegate {
             hostPage: chatPage
             stack: pageStack
-        }
-
-        PullDownMenu {
-            MenuItem {
-                text: "Buscar en el chat"
-                onClicked: {
-                    chatPage.searchMode = true
-                    chatSearchField.forceActiveFocus()
-                }
-            }
-            MenuItem {
-                text: "Llamada de voz"
-                visible: tg.currentChatType === "private"
-                onClicked: {
-                    var info = tg.chatInfo(chatPage.chatId)
-                    if (info.userId) {
-                        tg.startCall(info.userId, false)
-                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
-                    }
-                }
-            }
-            MenuItem {
-                text: "Videollamada"
-                visible: tg.currentChatType === "private"
-                onClicked: {
-                    var info = tg.chatInfo(chatPage.chatId)
-                    if (info.userId) {
-                        tg.startCall(info.userId, true)
-                        pageStack.push(Qt.resolvedUrl("CallPage.qml"))
-                    }
-                }
-            }
-            MenuItem {
-                text: "Temas del foro"
-                visible: chatPage.isForum
-                onClicked: pageStack.push(Qt.resolvedUrl("ForumTopicsPage.qml"), { chatId: chatPage.chatId })
-            }
-            MenuItem {
-                text: "Información del chat"
-                onClicked: chatPage.openInfo()
-            }
-            MenuItem {
-                text: "Silenciar / activar notificaciones"
-                onClicked: tg.toggleMuteChat(chatPage.chatId)
-            }
-            MenuItem {
-                text: (tg.currentChatType === "private" || tg.currentChatType === "secret")
-                      ? "Eliminar chat"
-                      : (tg.chatInfo(chatPage.chatId).isChannel === true ? "Salir del canal" : "Salir del grupo")
-                onClicked: deleteRemorse.execute(
-                    (tg.currentChatType === "private" || tg.currentChatType === "secret")
-                        ? "Eliminando chat" : "Saliendo del chat",
-                    function() { tg.deleteCurrentChat() })
-            }
         }
 
         VerticalScrollDecorator {}
