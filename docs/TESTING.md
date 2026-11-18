@@ -269,3 +269,35 @@ Pruebas visuales/de páginas:
 `searchChatMedia` devuelve fotos, vídeos, GIF, documentos, audio, voz y enlaces.
 El fallo de `fileReady` (se leía `id` en vez de `fileId`) está corregido en
 MediaViewerPage, VideoPlayerPage y ChatMediaPage.
+
+## Correcciones 0.3.30 (adjuntos, stickers, ubicación, voz, miembros)
+
+- **Foto/álbum**: `MultiImagePickerDialog` rellena `selectedContent` en
+  `onDone`, no en `onAccepted`; la UI espera 450 ms antes de leerlo. Antes se
+  leía el modelo vacío y no se enviaba nada.
+- **Stickers**: sets y stickers se cachean; se descargan sólo las miniaturas
+  (no el archivo completo) y las imágenes usan `thumbId` + `downloadPath` con
+  `avatarRevision`, por lo que aparecen al terminar la descarga. Precalentado
+  del listado al conectar. `--contenttest` abre un set: 74 stickers.
+- **Ubicación**: `positionSource.active=true`, timeout de 20 s, aviso
+  "Obteniendo ubicación…" y error visible si no hay fix o geoclue falla.
+- **Voz**: permiso `Microphone`; icono de micrófono directo en el compositor;
+  `VoiceRecorder` registra estado/error y la UI muestra el motivo si no graba.
+  Corregido el `ReferenceError: count` de la forma de onda.
+- **Miembros**: eliminada la lista de la ficha principal; se accede por el
+  icono "Miembros" (MembersPage).
+
+```
+[contenttest] PASS stickers: 29 sets, opening set "471899820726943752"
+[contenttest] PASS media: 100 items
+[contenttest] PASS set stickers: 74
+[contenttest] PASS media true stickers true set true
+
+[polltest] PASS: vote registered on 98261008384
+[polltest] cleaned 2 test polls
+
+[qmlcheck] 53 files, 0 errors
+[voicetest] PASS: voice note sent
+[unreadtest] PASS: unread is 0 (was 1)
+[historytest] PASS: loaded 51 messages for "Contacto de prueba"
+```

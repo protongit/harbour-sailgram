@@ -530,6 +530,8 @@ int main(int argc, char *argv[])
             timeout.start(45000);
             bool mediaPass = false;
             bool stickerPass = false;
+            bool setPass = false;
+            bool setRequested = false;
             bool mediaStarted = false;
             bool stickerStarted = false;
             int chatIndex = 0;
@@ -550,13 +552,24 @@ int main(int argc, char *argv[])
                 }
             });
             QObject::connect(&client, &TelegramClient::stickersReady, [&](const QVariantList &sets) {
-                if (!sets.isEmpty()) {
+                if (!setRequested) {
+                    if (sets.isEmpty())
+                        return;
+                    setRequested = true;
                     stickerPass = true;
-                    qInfo() << "[contenttest] PASS stickers:" << sets.size() << "sets";
-                } else {
-                    qInfo() << "[contenttest] stickers: empty";
+                    const QString setId = sets.first().toMap().value(QStringLiteral("id")).toString();
+                    qInfo() << "[contenttest] PASS stickers:" << sets.size()
+                            << "sets, opening set" << setId;
+                    client.stickerSet(setId);
+                    return;
                 }
-                if (stickerPass && mediaPass)
+                if (!sets.isEmpty()) {
+                    setPass = true;
+                    qInfo() << "[contenttest] PASS set stickers:" << sets.size();
+                } else {
+                    qInfo() << "[contenttest] set stickers: empty";
+                }
+                if (stickerPass && mediaPass && setPass)
                     loop.quit();
             });
             QObject::connect(&client, &TelegramClient::chatMediaReady,
@@ -564,7 +577,7 @@ int main(int argc, char *argv[])
                 if (!items.isEmpty()) {
                     mediaPass = true;
                     qInfo() << "[contenttest] PASS media:" << items.size() << "items";
-                    if (stickerPass)
+                    if (stickerPass && setPass)
                         loop.quit();
                     return;
                 }
@@ -574,16 +587,16 @@ int main(int argc, char *argv[])
                                           QStringLiteral("searchMessagesFilterPhotoAndVideo"));
                 } else {
                     qInfo() << "[contenttest] media: no items in the first" << qMin(rows, 8) << "chats";
-                    if (stickerPass)
+                    if (stickerPass && setPass)
                         loop.quit();
                 }
             });
             client.start();
             poll->start();
             loop.exec();
-            qInfo() << "[contenttest]" << (mediaPass && stickerPass ? "PASS" : "FAIL")
-                    << "media" << mediaPass << "stickers" << stickerPass;
-            return (mediaPass && stickerPass) ? 0 : 1;
+            qInfo() << "[contenttest]" << (mediaPass && stickerPass && setPass ? "PASS" : "FAIL")
+                    << "media" << mediaPass << "stickers" << stickerPass << "set" << setPass;
+            return (mediaPass && stickerPass && setPass) ? 0 : 1;
         }
 
         if (qstrcmp(argv[i], "--polltest") == 0) {
@@ -604,13 +617,16 @@ int main(int argc, char *argv[])
             bool sendQueued = false;
             bool loggedPoll = false;
             int lastRows = -1;
+            const QString pollQuestion = QStringLiteral("Sailgram poll test ")
+                    + QString::number(QDateTime::currentMSecsSinceEpoch());
             auto sendTestPoll = [&]() {
                 if (sendQueued)
                     return;
                 sendQueued = true;
                 QTimer::singleShot(2000, &client, [&]() {
-                    qInfo() << "[polltest] creating poll in chat" << client.currentChatId();
-                    client.sendPoll(QStringLiteral("Sailgram poll test"),
+                    qInfo() << "[polltest] creating poll in chat" << client.currentChatId()
+                            << pollQuestion;
+                    client.sendPoll(pollQuestion,
                                     QVariantList() << QStringLiteral("Opción A")
                                                    << QStringLiteral("Opción B"),
                                     true, false, false, 0);
@@ -669,7 +685,7 @@ int main(int argc, char *argv[])
                         const QString questionText = questionValue.isObject()
                                 ? questionValue.toObject().value(QStringLiteral("text")).toString()
                                 : questionValue.toString();
-                        if (questionText != QLatin1String("Sailgram poll test"))
+                        if (questionText != pollQuestion)
                             continue;
                         const QJsonArray opts = pollObj.value(QStringLiteral("options")).toArray();
                         if (!loggedPoll) {
@@ -709,7 +725,7 @@ int main(int argc, char *argv[])
                                     .value(QStringLiteral("question"));
                             const QString text = q.isObject()
                                     ? q.toObject().value(QStringLiteral("text")).toString() : q.toString();
-                            if (text == QLatin1String("Sailgram poll test"))
+                            if (text.startsWith(QLatin1String("Sailgram poll test")))
                                 cleanup.append(mid);
                         }
                         if (!cleanup.contains(pollId))

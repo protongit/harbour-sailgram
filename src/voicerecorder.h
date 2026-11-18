@@ -15,6 +15,7 @@ class VoiceRecorder : public QObject
     Q_PROPERTY(QUrl outputLocation READ outputLocation WRITE setOutputLocation NOTIFY outputLocationChanged)
     Q_PROPERTY(int state READ state NOTIFY stateChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
+    Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
 
 public:
     enum State { StoppedState = 0, RecordingState = 1, PausedState = 2 };
@@ -26,6 +27,7 @@ public:
     void setOutputLocation(const QUrl &url);
     int state() const;
     qint64 duration() const;
+    QString errorString() const;
 
     Q_INVOKABLE void record();
     Q_INVOKABLE void stop();
@@ -40,6 +42,7 @@ signals:
     void outputLocationChanged();
     void stateChanged();
     void durationChanged();
+    void errorStringChanged();
 
 private:
     QAudioRecorder *m_recorder;

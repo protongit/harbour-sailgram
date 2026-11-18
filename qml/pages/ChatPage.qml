@@ -25,6 +25,8 @@ Page {
     // visible right after opening/jumping instead of vanishing instantly.
     property bool readArmed: false
     property real lastMarkedMessageId: 0
+    property bool locationPending: false
+    property string locationError: ""
     readonly property bool isForum: tg.currentChatIsForum
     readonly property real headerAvatarSize: Math.min(Theme.itemSizeMedium, 72)
     property alias messageList: messageList
@@ -348,6 +350,25 @@ Page {
             anchors.topMargin: Theme.paddingMedium
             running: tg.loadingHistory
             size: BusyIndicatorSize.Small
+        }
+    }
+
+    Rectangle {
+        id: locationBanner
+        anchors.top: messageList.top
+        width: parent.width
+        height: visible ? Theme.itemSizeSmall : 0
+        visible: chatPage.locationPending || chatPage.locationError !== ""
+        color: Theme.rgba(Theme.highlightBackgroundColor, 0.92)
+        z: 8
+        Label {
+            anchors.centerIn: parent
+            width: parent.width - 2 * Theme.horizontalPageMargin
+            horizontalAlignment: Text.AlignHCenter
+            text: chatPage.locationError !== "" ? chatPage.locationError : "Obteniendo ubicación…"
+            wrapMode: Text.Wrap
+            color: chatPage.locationError !== "" ? Theme.errorColor : Theme.highlightColor
+            font.pixelSize: Theme.fontSizeExtraSmall
         }
     }
 
@@ -771,10 +792,19 @@ Page {
                     onClicked: chatPage.openAttachMenu()
                 }
 
+                IconButton {
+                    id: voiceButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon.source: "image://theme/icon-m-mic"
+                    enabled: tg.currentChatCanSend
+                    onClicked: voiceDialog.open()
+                }
+
                 TextArea {
                     id: composer
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - attachButton.width - sendButton.width - 2 * Theme.paddingSmall
+                    width: parent.width - attachButton.width - voiceButton.width
+                           - sendButton.width - 3 * Theme.paddingSmall
                     height: Math.min(implicitHeight, Theme.fontSizeMedium * 7)
                     placeholderText: tg.currentChatCanSend ? "Mensaje" : "No puedes enviar mensajes aquí"
                     enabled: tg.currentChatCanSend
@@ -869,8 +899,23 @@ Page {
         id: locationTimer
         interval: 350
         onTriggered: {
+            chatPage.locationPending = true
+            chatPage.locationError = ""
+            locationTimeout.restart()
             positionSource.active = true
             positionSource.update()
+        }
+    }
+
+    Timer {
+        id: locationTimeout
+        interval: 20000
+        onTriggered: {
+            if (chatPage.locationPending) {
+                chatPage.locationError = "No se pudo obtener la ubicación. Comprueba que el GPS esté activo y que Sailgram tenga permiso de ubicación."
+                chatPage.locationPending = false
+                positionSource.active = false
+            }
         }
     }
     Timer { id: liveTimer; interval: 350; onTriggered: liveLocationDialog.open() }
@@ -881,6 +926,8 @@ Page {
         id: voiceDialog
         allowedOrientations: defaultAllowedOrientations
         property int seconds: 0
+        property bool attempted: false
+        property string errorText: ""
 
         SilicaFlickable {
             anchors.fill: parent
@@ -907,13 +954,25 @@ Page {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: recorder.state === VoiceRecorder.RecordingState ? "Detener y enviar" : "Grabar"
                     onClicked: {
-                        if (recorder.state === VoiceRecorder.RecordingState)
+                        if (recorder.state === VoiceRecorder.RecordingState) {
                             recorder.stop()
-                        else {
+                        } else {
                             voiceDialog.seconds = 0
+                            voiceDialog.errorText = ""
+                            voiceDialog.attempted = true
                             recorder.record()
                         }
                     }
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    visible: voiceDialog.errorText !== ""
+                    text: voiceDialog.errorText
+                    wrapMode: Text.Wrap
+                    color: Theme.errorColor
+                    font.pixelSize: Theme.fontSizeSmall
                 }
 
                 Label {
@@ -927,16 +986,26 @@ Page {
             }
         }
 
-        onOpened: seconds = 0
+        onOpened: {
+            seconds = 0
+            attempted = false
+            errorText = ""
+        }
 
         VoiceRecorder {
             id: recorder
             outputLocation: "file://" + tg.dataDir() + "/voice-" + Date.now() + ".ogg"
             onStateChanged: {
-                if (state === VoiceRecorder.StoppedState && duration > 0) {
+                if (state !== VoiceRecorder.StoppedState)
+                    return
+                if (duration > 0) {
                     var path = outputLocation.toString().replace("file://", "")
                     tg.sendVoice(path, Math.round(duration / 1000), "")
                     voiceDialog.accept()
+                } else if (voiceDialog.attempted) {
+                    voiceDialog.errorText = errorString !== ""
+                            ? errorString
+                            : "No se pudo grabar audio. Comprueba el micrófono y los permisos de la app."
                 }
             }
         }
@@ -952,19 +1021,36 @@ Page {
     // ---- album picker ----
     MultiImagePickerDialog {
         id: albumPicker
-        onAccepted: {
-            var paths = []
-            for (var i = 0; i < selectedContent.count; ++i) {
-                var item = selectedContent.get(i)
-                var p = item.filePath || (item.url ? item.url.toString().replace("file://", "") : "")
-                if (p !== "")
-                    paths.push(p)
-            }
-            if (paths.length === 1)
-                tg.sendPhoto(paths[0], "")
-            else if (paths.length > 1)
-                tg.sendAlbum(paths, "")
+        // PickerDialog fills selectedContent in onDone, after the accepted
+        // signal; read it on a short timer instead of inside onAccepted.
+        onDone: {
+            if (result === DialogResult.Accepted)
+                pickedImagesTimer.restart()
         }
+    }
+
+    Timer {
+        id: pickedImagesTimer
+        interval: 450
+        onTriggered: chatPage.sendPickedImages()
+    }
+
+    function sendPickedImages() {
+        var sc = albumPicker.selectedContent
+        if (!sc || sc.count === undefined || sc.count === 0)
+            return
+        var paths = []
+        for (var i = 0; i < sc.count; ++i) {
+            var item = sc.get(i)
+            var p = item.filePath || (item.url ? item.url.toString().replace("file://", "") : "")
+            if (p !== "")
+                paths.push(p)
+        }
+        console.log("sendPickedImages:", paths.length)
+        if (paths.length === 1)
+            tg.sendPhoto(paths[0], "")
+        else if (paths.length > 1)
+            tg.sendAlbum(paths, "")
     }
 
     // ---- file pickers (Sailfish.Pickers pop themselves on selection) ----
@@ -1042,6 +1128,9 @@ Page {
 
     function startLiveLocation(period) {
         livePendingPeriod = period
+        locationPending = true
+        locationError = ""
+        locationTimeout.restart()
         positionSource.updateInterval = 30000
         positionSource.active = true
         positionSource.update()
@@ -1052,6 +1141,14 @@ Page {
         id: positionSource
         updateInterval: 5000
         active: false
+        onSourceErrorChanged: {
+            if (sourceError !== 0) {
+                chatPage.locationError = "No se pudo obtener la ubicación (código " + sourceError + ")."
+                chatPage.locationPending = false
+                locationTimeout.stop()
+                positionSource.active = false
+            }
+        }
         onPositionChanged: {
             if (!position.latitudeValid || !position.longitudeValid)
                 return
@@ -1061,11 +1158,17 @@ Page {
                 tg.sendLiveLocation(lat, lon, chatPage.livePendingPeriod)
                 chatPage.livePendingPeriod = 0
                 chatPage.liveActive = true
+                chatPage.locationPending = false
+                chatPage.locationError = ""
+                locationTimeout.stop()
             } else if (chatPage.liveActive) {
                 tg.updateLiveLocation(lat, lon)
             } else {
                 tg.sendLocation(lat, lon)
                 positionSource.active = false
+                chatPage.locationPending = false
+                chatPage.locationError = ""
+                locationTimeout.stop()
             }
         }
     }
@@ -1087,6 +1190,9 @@ Page {
             translationDialog.open()
         }
         onBotLocationRequested: {
+            chatPage.locationPending = true
+            chatPage.locationError = ""
+            locationTimeout.restart()
             positionSource.active = true
             positionSource.update()
         }

@@ -97,9 +97,11 @@ Page {
                     width: Theme.itemSizeSmall
                     height: width
                     fillMode: Image.PreserveAspectFit
+                    asynchronous: true
                     source: {
                         var r = tg.avatarRevision
-                        var p = modelData.thumbnail || modelData.path
+                        var p = modelData.thumbId ? tg.downloadPath(modelData.thumbId)
+                                                  : (modelData.thumbnail || modelData.path)
                         return p ? "file://" + p : ""
                     }
                 }
@@ -153,7 +155,8 @@ Page {
                 asynchronous: true
                 source: {
                     var r = tg.avatarRevision
-                    var p = modelData.thumbnail || modelData.path
+                    var p = modelData.thumbId ? tg.downloadPath(modelData.thumbId)
+                                              : (modelData.thumbnail || modelData.path)
                     return p ? "file://" + p : ""
                 }
             }

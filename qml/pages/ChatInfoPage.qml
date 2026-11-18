@@ -8,7 +8,6 @@ Page {
 
     property real chatId: 0
     property var info: ({})
-    property var members: []
     property var contentTabs: [
         { "key": "members", "label": "Miembros", "icon": "image://theme/icon-m-people", "filter": "" },
         { "key": "media", "label": "Media", "icon": "image://theme/icon-m-image", "filter": "searchMessagesFilterPhotoAndVideo" },
@@ -22,7 +21,6 @@ Page {
     function refresh() {
         info = tg.chatInfo(chatId)
         tg.chatFullInfo(chatId)
-        tg.loadChatMembers(chatId, "")
     }
 
     Component.onCompleted: refresh()
@@ -33,7 +31,6 @@ Page {
             if (chatId === chatInfoPage.chatId)
                 info = tg.chatInfo(chatId)
         }
-        onMembersReady: members = membersList
         onLinkCreated: {
             tg.copyToClipboard(link)
             linkLabel.text = "Enlace copiado: " + link
@@ -148,74 +145,6 @@ Page {
                                 font.pixelSize: Theme.fontSizeExtraSmall
                                 truncationMode: TruncationMode.Fade
                             }
-                        }
-                    }
-                }
-            }
-
-            SectionHeader { text: "Miembros (" + members.length + ")" }
-
-            Repeater {
-                model: members
-                delegate: ListItem {
-                    width: parent.width
-                    contentHeight: Theme.itemSizeSmall
-                    property var u: tg.userInfo(modelData.userId)
-                    onClicked: {
-                        if (modelData.userId > 0)
-                            pageStack.push(Qt.resolvedUrl("ProfilePage.qml"), { userId: modelData.userId })
-                    }
-                    menu: ContextMenu {
-                        MenuItem {
-                            text: "Hacer administrador"
-                            visible: modelData.status !== "chatMemberStatusCreator" && modelData.status !== "chatMemberStatusAdministrator"
-                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "admin")
-                        }
-                        MenuItem {
-                            text: "Quitar admin"
-                            visible: modelData.status === "chatMemberStatusAdministrator"
-                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "member")
-                        }
-                        MenuItem {
-                            text: "Expulsar del grupo"
-                            visible: modelData.status !== "chatMemberStatusCreator"
-                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "left")
-                        }
-                        MenuItem {
-                            text: "Banear"
-                            visible: modelData.status !== "chatMemberStatusCreator"
-                            onClicked: tg.setChatMemberStatus(chatInfoPage.chatId, modelData.userId, "banned")
-                        }
-                    }
-                    Row {
-                        x: Theme.horizontalPageMargin
-                        width: parent.width - 2 * x
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: Theme.paddingMedium
-                        Avatar {
-                            anchors.verticalCenter: parent.verticalCenter
-                            size: Theme.itemSizeExtraSmall
-                            photoPath: tg.userPhotoPath(modelData.userId)
-                            initials: tg.chatInitials(u.fullName || "?")
-                            colorIndex: tg.avatarColor(u.fullName || "?")
-                        }
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - Theme.itemSizeExtraSmall - Theme.paddingMedium - statusLabel.width
-                            Label {
-                                width: parent.width
-                                text: u.fullName || "Usuario"
-                                truncationMode: TruncationMode.Fade
-                                color: Theme.primaryColor
-                            }
-                        }
-                        Label {
-                            id: statusLabel
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: modelData.status === "chatMemberStatusCreator" ? "propietario"
-                                : modelData.status === "chatMemberStatusAdministrator" ? "admin" : ""
-                            color: Theme.highlightColor
-                            font.pixelSize: Theme.fontSizeExtraSmall
                         }
                     }
                 }

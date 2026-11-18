@@ -53,6 +53,8 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_currentChatId(0)
     , m_loadingHistory(false)
     , m_historyFilling(false)
+    , m_stickerSetsLoading(false)
+    , m_stickerPreloaded(false)
     , m_hasMoreHistory(true)
     , m_replyToId(0)
     , m_liveLocationMessageId(0)
@@ -490,6 +492,11 @@ void TelegramClient::handleAuthState(const QJsonObject &state)
         } else if (type == QLatin1String("authorizationStateWaitOtherDeviceConfirmation")) {
             emit qrLoginLink(info);
         } else if (type == QLatin1String("authorizationStateReady")) {
+            if (!m_stickerPreloaded) {
+                m_stickerPreloaded = true;
+                // Warm the sticker picker cache in the background.
+                QTimer::singleShot(2500, this, [this]() { stickerSets(); });
+            }
             // Load own profile, chats and contacts.
             sendRequest(makeRequest(QStringLiteral("getMe")), [this](const QJsonObject &resp) {
                 if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("user")) {
@@ -4180,9 +4187,17 @@ QVariantMap TelegramClient::chatAdministrators(qint64 chatId)
 
 QVariantList TelegramClient::stickerSets()
 {
+    if (!m_stickerSetsCache.isEmpty()) {
+        emit stickersReady(m_stickerSetsCache);
+        return QVariantList();
+    }
+    if (m_stickerSetsLoading)
+        return QVariantList();
+    m_stickerSetsLoading = true;
     QJsonObject req = makeRequest(QStringLiteral("getInstalledStickerSets"));
     req.insert(QStringLiteral("sticker_type"), QJsonObject{{QStringLiteral("@type"), QStringLiteral("stickerTypeRegular")}});
     sendRequest(req, [this](const QJsonObject &resp) {
+        m_stickerSetsLoading = false;
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("stickerSets")) {
             const QJsonArray sets = resp.value(QStringLiteral("sets")).toArray();
             QVariantList list;
@@ -4195,12 +4210,14 @@ QVariantList TelegramClient::stickerSets()
                 e.insert(QStringLiteral("size"), s.value(QStringLiteral("size")).toInt());
                 const QJsonObject thumb = s.value(QStringLiteral("thumbnail")).toObject();
                 const int fid = thumb.value(QStringLiteral("file")).toObject().value(QStringLiteral("id")).toInt();
+                e.insert(QStringLiteral("thumbId"), fid);
                 if (fid) {
                     ensureFileDownloaded(fid, 1);
                     e.insert(QStringLiteral("thumbnail"), filePath(fid));
                 }
                 list.append(e);
             }
+            m_stickerSetsCache = list;
             emit stickersReady(list);
         }
     });
@@ -4209,9 +4226,13 @@ QVariantList TelegramClient::stickerSets()
 
 QVariantList TelegramClient::stickerSet(const QString &setId)
 {
+    if (m_stickerSetCache.contains(setId)) {
+        emit stickersReady(m_stickerSetCache.value(setId));
+        return QVariantList();
+    }
     QJsonObject req = makeRequest(QStringLiteral("getStickerSet"));
     req.insert(QStringLiteral("set_id"), setId);
-    sendRequest(req, [this](const QJsonObject &resp) {
+    sendRequest(req, [this, setId](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("stickerSet")) {
             const QJsonArray stickers = resp.value(QStringLiteral("stickers")).toArray();
             QVariantList list;
@@ -4223,18 +4244,19 @@ QVariantList TelegramClient::stickerSet(const QString &setId)
                 e.insert(QStringLiteral("fileId"), file.value(QStringLiteral("id")).toInt());
                 e.insert(QStringLiteral("remoteId"), file.value(QStringLiteral("remote")).toObject().value(QStringLiteral("id")).toString());
                 const int fid = file.value(QStringLiteral("id")).toInt();
-                if (fid) {
-                    ensureFileDownloaded(fid, 1);
-                    e.insert(QStringLiteral("path"), filePath(fid));
-                }
                 const QJsonObject thumb = s.value(QStringLiteral("thumbnail")).toObject();
                 const int tfid = thumb.value(QStringLiteral("file")).toObject().value(QStringLiteral("id")).toInt();
+                e.insert(QStringLiteral("thumbId"), tfid ? tfid : fid);
                 if (tfid) {
                     ensureFileDownloaded(tfid, 1);
                     e.insert(QStringLiteral("thumbnail"), filePath(tfid));
+                } else if (fid) {
+                    ensureFileDownloaded(fid, 1);
+                    e.insert(QStringLiteral("path"), filePath(fid));
                 }
                 list.append(e);
             }
+            m_stickerSetCache.insert(setId, list);
             emit stickersReady(list);
         }
     });
@@ -4243,6 +4265,10 @@ QVariantList TelegramClient::stickerSet(const QString &setId)
 
 QVariantList TelegramClient::recentStickers()
 {
+    if (!m_recentStickersCache.isEmpty()) {
+        emit stickersReady(m_recentStickersCache);
+        return QVariantList();
+    }
     QJsonObject req = makeRequest(QStringLiteral("getRecentStickers"));
     req.insert(QStringLiteral("is_attached"), false);
     sendRequest(req, [this](const QJsonObject &resp) {
@@ -4257,18 +4283,19 @@ QVariantList TelegramClient::recentStickers()
                 e.insert(QStringLiteral("fileId"), file.value(QStringLiteral("id")).toInt());
                 e.insert(QStringLiteral("remoteId"), file.value(QStringLiteral("remote")).toObject().value(QStringLiteral("id")).toString());
                 const int fid = file.value(QStringLiteral("id")).toInt();
-                if (fid) {
-                    ensureFileDownloaded(fid, 1);
-                    e.insert(QStringLiteral("path"), filePath(fid));
-                }
                 const QJsonObject thumb = s.value(QStringLiteral("thumbnail")).toObject();
                 const int tfid = thumb.value(QStringLiteral("file")).toObject().value(QStringLiteral("id")).toInt();
+                e.insert(QStringLiteral("thumbId"), tfid ? tfid : fid);
                 if (tfid) {
                     ensureFileDownloaded(tfid, 1);
                     e.insert(QStringLiteral("thumbnail"), filePath(tfid));
+                } else if (fid) {
+                    ensureFileDownloaded(fid, 1);
+                    e.insert(QStringLiteral("path"), filePath(fid));
                 }
                 list.append(e);
             }
+            m_recentStickersCache = list;
             emit stickersReady(list);
         }
     });

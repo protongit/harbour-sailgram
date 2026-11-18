@@ -541,6 +541,11 @@ private:
     QHash<qint64, QJsonObject> m_messages_cache;
     QHash<int, QJsonObject> m_files;
     QHash<qint64, QJsonObject> m_basicGroups;
+    QVariantList m_stickerSetsCache;
+    QHash<QString, QVariantList> m_stickerSetCache;
+    QVariantList m_recentStickersCache;
+    bool m_stickerSetsLoading;
+    bool m_stickerPreloaded;
     QHash<qint64, QJsonObject> m_supergroups;
     QHash<QString, QJsonObject> m_options;
     QHash<qint64, QJsonObject> m_fullInfoCache;

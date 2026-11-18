@@ -6,9 +6,12 @@
 VoiceRecorder::VoiceRecorder(QObject *parent)
     : QObject(parent), m_recorder(new QAudioRecorder(this))
 {
-    connect(m_recorder, &QAudioRecorder::stateChanged, this, [this](QMediaRecorder::State) {
+    connect(m_recorder, &QAudioRecorder::stateChanged, this, [this](QMediaRecorder::State state) {
+        qInfo() << "VoiceRecorder state" << state << "duration" << m_recorder->duration()
+                << "error" << m_recorder->errorString();
         emit stateChanged();
         emit durationChanged();
+        emit errorStringChanged();
     });
     connect(m_recorder, &QAudioRecorder::durationChanged, this, &VoiceRecorder::durationChanged);
 
@@ -62,10 +65,20 @@ qint64 VoiceRecorder::duration() const
     return m_recorder->duration();
 }
 
+QString VoiceRecorder::errorString() const
+{
+    return m_recorder->errorString();
+}
+
 void VoiceRecorder::record()
 {
+    qInfo() << "VoiceRecorder record requested:" << m_recorder->outputLocation()
+            << "state" << m_recorder->state() << "status" << m_recorder->status()
+            << "error" << m_recorder->errorString();
     if (m_recorder->state() != QMediaRecorder::RecordingState)
         m_recorder->record();
+    qInfo() << "VoiceRecorder after record: state" << m_recorder->state()
+            << "error" << m_recorder->errorString();
 }
 
 QStringList VoiceRecorder::supportedContainers() const
@@ -95,6 +108,8 @@ QStringList VoiceRecorder::audioInputs() const
 
 void VoiceRecorder::stop()
 {
+    qInfo() << "VoiceRecorder stop requested: state" << m_recorder->state()
+            << "duration" << m_recorder->duration() << "error" << m_recorder->errorString();
     if (m_recorder->state() != QMediaRecorder::StoppedState)
         m_recorder->stop();
 }

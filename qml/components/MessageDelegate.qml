@@ -740,13 +740,15 @@ Item {
                         anchors.fill: parent
                         spacing: 1
                         Repeater {
+                            id: waveformRepeater
                             model: Math.min(waveformItem.samples.length, 56)
                             delegate: Rectangle {
-                                width: Math.max(1, (waveformItem.width - (count - 1)) / Math.max(1, count))
+                                width: Math.max(1, (waveformItem.width - (waveformRepeater.count - 1))
+                                                    / Math.max(1, waveformRepeater.count))
                                 height: Math.max(2, waveformItem.height * (waveformItem.samples[index] / 31))
                                 anchors.bottom: parent.bottom
                                 radius: 1
-                                color: (index / Math.max(1, count)) < waveformItem.progress
+                                color: (index / Math.max(1, waveformRepeater.count)) < waveformItem.progress
                                        ? Theme.highlightColor
                                        : Theme.rgba(Theme.primaryColor, 0.5)
                             }
