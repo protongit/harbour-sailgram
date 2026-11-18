@@ -180,7 +180,7 @@ Page {
                 width: parent.width
                 title: tg.currentChatTitle
                 description: tg.currentChatStatus
-                rightMargin: Theme.horizontalPageMargin + chatPage.headerAvatarSize + Theme.paddingMedium
+                rightMargin: Theme.horizontalPageMargin
                 Avatar {
                     parent: header.extraContent
                     anchors.verticalCenter: parent.verticalCenter
