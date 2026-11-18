@@ -62,7 +62,17 @@ Page {
                                    (modelData.iconColor & 255) / 255, 1.0)
                     Label {
                         anchors.centerIn: parent
-                        text: modelData.name.length > 0 ? modelData.name[0].toUpperCase() : "#"
+                        text: {
+                            if (modelData.name.length === 0)
+                                return "#"
+                            var first = modelData.name.charAt(0)
+                            // Keep a full surrogate pair so emoji names render.
+                            if (modelData.name.length > 1
+                                    && modelData.name.charCodeAt(0) >= 0xD800
+                                    && modelData.name.charCodeAt(0) <= 0xDBFF)
+                                first = modelData.name.substring(0, 2)
+                            return first.toUpperCase()
+                        }
                         color: "white"
                         font.pixelSize: Theme.fontSizeMedium
                     }

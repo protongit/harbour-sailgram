@@ -85,3 +85,28 @@ proveedor oficial.
 - **Firma/seguridad**: la caché de arranque (snapshot) vive solo en memoria del
   daemon; no se escribe ningún índice de chats en claro en disco (la base TDLib
   sigue cifrada con la clave del dispositivo).
+## 5. Iconos personalizados de los temas de foro (avatares)
+
+**Implementado:** cada tema muestra un avatar circular con el color del tema y
+el primer carácter (emoji o inicial) de su nombre. Es el mejor fallback
+disponible, no el icono custom emoji real.
+
+**Bloqueo (precisión de enteros en JSON):**
+
+```
+forumTopicIcon color:int32 custom_emoji_id:int64 = ForumTopicIcon;
+
+tdutils/td/utils/JsonBuilder.h:
+class JsonLong {
+  friend StringBuilder &operator<<(StringBuilder &sb, const JsonLong &val) {
+    return sb << val.value_;          // se serializa como número JSON
+  }
+};
+```
+
+Los ids de emoji personalizado son ids de documento que superan 2^53; Qt los
+lee con `QJsonValue` (double) y pierde precisión antes de poder pasarlos a
+`getCustomEmojiStickers`, que exige el id exacto. Para mostrar los iconos haría
+falta una capa JSON que preserve int64 de extremo a extremo (tdjson → D-Bus →
+QQml), no sólo un cambio de UI. El color y el texto sí son exactos.
+
