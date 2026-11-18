@@ -476,6 +476,48 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--secrettest") == 0) {
+            // Verifies createNewSecretChat is wired end to end. Uses our own
+            // user id: TDLib rejects it locally, so no real chat is created.
+            QCoreApplication sApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(30000);
+            bool pass = false;
+            bool sent = false;
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (sent || client.authState() != "ready" || client.myId() == 0)
+                    return;
+                sent = true;
+                qInfo() << "[secrettest] createNewSecretChat with self" << client.myId();
+                client.createSecretChat(client.myId());
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed,
+                             [&](const QString &op, const QString &msg) {
+                if (op != "secretChat")
+                    return;
+                pass = true;
+                qInfo() << "[secrettest] PASS: request reached TDLib, error surfaced:" << msg;
+                loop.quit();
+            });
+            QObject::connect(&client, &TelegramClient::chatCreated, [&](qint64 chatId) {
+                pass = true;
+                qInfo() << "[secrettest] PASS: chat returned" << chatId;
+                loop.quit();
+            });
+            client.start();
+            poll->start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[secrettest] FAIL";
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

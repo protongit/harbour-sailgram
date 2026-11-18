@@ -192,6 +192,7 @@ public:
     Q_INVOKABLE void joinChat(qint64 chatId);
     Q_INVOKABLE void joinChatByLink(const QString &link);
     Q_INVOKABLE void createPrivateChat(qint64 userId);
+    Q_INVOKABLE void createSecretChat(qint64 userId);
     Q_INVOKABLE void createSavedMessagesChat();
     Q_INVOKABLE void createGroup(const QString &title, const QVariantList &userIds);
     Q_INVOKABLE void createChannel(const QString &title, const QString &description, bool isChannel);

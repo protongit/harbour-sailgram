@@ -90,6 +90,16 @@ Page {
             }
 
             NavRow {
+                // Bots and yourself can't have secret chats.
+                visible: userId !== tg.myId && info.isBot !== true
+                text: "Chat secreto"
+                chevron: true
+                onClicked: secretRemorse.execute("Iniciando chat secreto", function() {
+                    tg.createSecretChat(userId)
+                })
+            }
+
+            NavRow {
                 text: "Llamada de voz"
                 chevron: true
                 onClicked: {
@@ -120,6 +130,7 @@ Page {
                 })
             }
             RemorsePopup { id: blockRemorse }
+            RemorsePopup { id: secretRemorse }
         }
     }
 }

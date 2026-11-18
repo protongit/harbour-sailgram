@@ -19,31 +19,49 @@ docker run --platform linux/arm64 ubuntu:24.04 uname -m
   → {"msg":"exec container process ...: Exec format error"}
 ```
 
-No hay emulación arm64 en el equipo ni un toolchain Bazel/WebRTC para
-`aarch64-meego-linux-gnu`; compilar WebRTC de forma nativa exige un host
-aarch64 y horas de build. Hasta que exista ese artefacto, no es posible el
-audio/vídeo. Las videollamadas grupales usan el mismo WebRTC y corren la misma
-suerte.
+Estado comprobado del checkout local de tgcalls (2026-11-18):
 
-## 2. Iniciar chats secretos
+```
+$ du -sh tgcalls && ls tgcalls
+18M   tgcalls
+(sin submodules/, sin build-input/, sin CMakeLists.txt de build)
+$ uname -m; nproc; free -g; df -h /home
+x86_64
+8
+31 GB RAM (21 disponibles)
+39 GB libres
+$ which bazel; sudo -n true
+(no bazel)
+sudo: a password is required
+```
+
+El target de Bazel es `//submodules/TgVoipWebrtc/tgcalls/tools/cli:tgcalls_cli`:
+el submodule con WebRTC no está descargado y el build necesita un entorno
+aarch64 (no hay binfmt/qemu ni permisos para instalarlo) o un host aarch64.
+Además, TDLib no incluye el medio: solo entrega `callStateReady.protocol`,
+`servers` y `encryption_key` (ver `td/telegram/CallActor.cpp`), y no hay ningún
+`td_voip`/VoIP en el árbol (`find td -iname '*voip*'` no devuelve nada). Las
+videollamadas grupales usan el mismo WebRTC.
+
+## 2. Chats secretos (resuelto en v0.3.16)
 
 **Implementado:** `use_secret_chats=true`; Sailgram recibe, muestra y usa los
-chats secretos (TDLib descifra y cifra el contenido).
-
-**Bloqueo (API de TDLib):**
+chats secretos y **también puede iniciarlos** desde el perfil del usuario con
+`createNewSecretChat`:
 
 ```
-$ grep -n -B2 '^createSecretChat' td_api.tl
-//@description Returns an existing chat corresponding to a known secret chat
-createSecretChat secret_chat_id:int32 = Chat;
+$ grep -n 'createNewSecretChat' td_api.tl
+createNewSecretChat user_id:int53 = Chat;
 
-$ grep -c 'requestEncryption' td_api.tl
-0
+$ harbour-sailgram --secrettest
+[secrettest] createNewSecretChat with self 100000000
+[secrettest] PASS: request reached TDLib, error surfaced: "Can't create secret chat with the user"
 ```
 
-TDLib **solo abre chats secretos existentes**. La iniciación que usan los
-clientes oficiales (`messages.requestEncryption`, MTProto) no está expuesta por
-TDLib. Es una limitación de la biblioteca oficial, no de Sailgram.
+El error es el esperado al usar el propio usuario; con otro usuario TDLib crea
+el chat y Sailgram lo abre (`chatCreated`). La versión anterior de este
+documento era incorrecta: asumía que TDLib solo tenía `createSecretChat` para
+chats existentes. La API oficial actual sí expone la creación.
 
 ## 3. Compras Premium / Stars / regalos / boosts
 

@@ -1867,6 +1867,22 @@ void TelegramClient::createPrivateChat(qint64 userId)
     });
 }
 
+void TelegramClient::createSecretChat(qint64 userId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("createNewSecretChat"));
+    req.insert(QStringLiteral("user_id"), userId);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        const QString type = resp.value(QStringLiteral("@type")).toString();
+        if (type == QLatin1String("chat")) {
+            processChat(resp);
+            emit chatCreated(resp.value(QStringLiteral("id")).toVariant().toLongLong());
+        } else if (type == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("secretChat"),
+                                 resp.value(QStringLiteral("message")).toString());
+        }
+    });
+}
+
 void TelegramClient::createSavedMessagesChat()
 {
     if (m_myId)
@@ -4745,6 +4761,9 @@ QVariantMap TelegramClient::userInfo(qint64 userId) const
     map.insert(QStringLiteral("bio"), m_fullInfoCache.value(userId).value(QStringLiteral("bio")).toObject().value(QStringLiteral("text")).toString());
     map.insert(QStringLiteral("username"), m_users.value(userId).value(QStringLiteral("usernames")).toObject().value(QStringLiteral("active_usernames")).toArray().first().toString());
     map.insert(QStringLiteral("isPremium"), m_users.value(userId).value(QStringLiteral("is_premium")).toBool());
+    map.insert(QStringLiteral("isBot"),
+               m_users.value(userId).value(QStringLiteral("type")).toObject()
+                   .value(QStringLiteral("@type")).toString() == QLatin1String("userTypeBot"));
     return map;
 }
 

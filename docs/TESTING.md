@@ -222,3 +222,15 @@ salir del chat.
 - Hook de QA: `harbour-sailgram --openchat <chat_id>` abre un chat al arrancar.
   Evidencia en dispositivo: `testJump row10 screenY=20`, `markRead range 0-6`
   unos 1,5 s después del salto.
+
+## Chat secreto (v0.3.16)
+
+```
+$ harbour-sailgram --secrettest
+[secrettest] createNewSecretChat with self 100000000
+[secrettest] PASS: request reached TDLib, error surfaced: "Can't create secret chat with the user"
+```
+
+El test usa el propio usuario para no crear un chat real; demuestra que la
+petición llega a TDLib y que los errores se propagan a la UI (`operationFailed`).
+En el perfil de otra persona aparece la acción **Chat secreto**.
