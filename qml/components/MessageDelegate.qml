@@ -25,6 +25,13 @@ Item {
                                        ? model.inlineKeyboard : []
     readonly property var reactionList: model.reactions !== undefined && model.reactions !== null
                                         ? model.reactions : []
+    readonly property var pollOptionsList: model.pollOptions !== undefined && model.pollOptions !== null
+                                           ? model.pollOptions : []
+    readonly property string pollQuestionText: model.pollQuestion !== undefined ? model.pollQuestion : ""
+    readonly property int pollVotersCount: model.pollTotalVoters !== undefined ? model.pollTotalVoters : 0
+    readonly property bool pollClosed: model.pollIsClosed === true
+    readonly property bool pollAnonymous: model.pollIsAnonymous === true
+    readonly property var messageIdValue: model.messageId
     readonly property bool showDateSeparator: {
         if (index + 1 >= ListView.view.count)
             return true
@@ -805,7 +812,7 @@ Item {
 
             Label {
                 width: parent.width
-                text: "📊 " + model.pollQuestion
+                text: "📊 " + messageRoot.pollQuestionText
                 wrapMode: Text.Wrap
                 color: Theme.primaryColor
                 font.pixelSize: Theme.fontSizeSmall
@@ -813,7 +820,7 @@ Item {
             }
 
             Repeater {
-                model: messageRoot.model.pollOptions
+                model: messageRoot.pollOptionsList
                 delegate: Rectangle {
                     width: pollCol.width
                     height: optColumn.height + Theme.paddingSmall
@@ -841,8 +848,8 @@ Item {
                             }
                             Label {
                                 id: pctLabel
-                                text: messageRoot.model.pollTotalVoters > 0
-                                      ? Math.round(100 * modelData.voterCount / messageRoot.model.pollTotalVoters) + "%" : ""
+                                text: messageRoot.pollVotersCount > 0
+                                      ? Math.round(100 * modelData.voterCount / messageRoot.pollVotersCount) + "%" : ""
                                 color: Theme.secondaryColor
                                 font.pixelSize: Theme.fontSizeExtraSmall
                             }
@@ -851,23 +858,24 @@ Item {
                             width: parent.width
                             height: Theme.paddingSmall
                             minimumValue: 0
-                            maximumValue: Math.max(1, messageRoot.model.pollTotalVoters)
+                            maximumValue: Math.max(1, messageRoot.pollVotersCount)
                             value: modelData.voterCount
                         }
                     }
 
                     MouseArea {
                         anchors.fill: parent
-                        enabled: !messageRoot.model.pollIsClosed
-                        onClicked: tg.votePoll(messageRoot.model.messageId, [index])
+                        enabled: !messageRoot.pollClosed
+                        onClicked: tg.votePoll(messageRoot.messageIdValue, [index])
                     }
                 }
             }
 
             Label {
                 width: parent.width
-                text: model.pollTotalVoters + " votos" + (model.pollIsClosed ? " · cerrada" : "")
-                      + (model.pollIsAnonymous ? " · anónima" : "")
+                text: messageRoot.pollVotersCount + " votos"
+                      + (messageRoot.pollClosed ? " · cerrada" : "")
+                      + (messageRoot.pollAnonymous ? " · anónima" : "")
                 color: Theme.secondaryColor
                 font.pixelSize: Theme.fontSizeExtraSmall
             }

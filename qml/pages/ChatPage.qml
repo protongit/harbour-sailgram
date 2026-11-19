@@ -894,7 +894,18 @@ Page {
         }
     }
 
-    Timer { id: albumTimer; interval: 350; onTriggered: albumPicker.open() }
+    Timer {
+        id: albumTimer
+        interval: 450
+        onTriggered: {
+            if (pageStack.busy) {
+                albumTimer.restart()
+                return
+            }
+            console.log("albumPicker.open()")
+            albumPicker.open()
+        }
+    }
     Timer {
         id: locationTimer
         interval: 350
@@ -1021,9 +1032,14 @@ Page {
     // ---- album picker ----
     MultiImagePickerDialog {
         id: albumPicker
-        // PickerDialog fills selectedContent in onDone, after the accepted
-        // signal; read it on a short timer instead of inside onAccepted.
+        // PickerDialog fills selectedContent in its own onDone. Read both the
+        // public model and the private _selectedModel (depending on handler
+        // order) on a short timer, after the dialog has fully closed.
+        onOpened: console.log("albumPicker opened")
         onDone: {
+            console.log("albumPicker done result=" + result
+                        + " selected=" + (selectedContent ? selectedContent.count : -1)
+                        + " private=" + (_selectedModel ? _selectedModel.count : -1))
             if (result === DialogResult.Accepted)
                 pickedImagesTimer.restart()
         }
@@ -1037,11 +1053,14 @@ Page {
 
     function sendPickedImages() {
         var sc = albumPicker.selectedContent
-        if (!sc || sc.count === undefined || sc.count === 0)
+        var model = (sc && sc.count) ? sc : albumPicker._selectedModel
+        console.log("sendPickedImages sources: public=" + (sc ? sc.count : -1)
+                    + " private=" + (model ? model.count : -1))
+        if (!model || model.count === undefined || model.count === 0)
             return
         var paths = []
-        for (var i = 0; i < sc.count; ++i) {
-            var item = sc.get(i)
+        for (var i = 0; i < model.count; ++i) {
+            var item = model.get(i)
             var p = item.filePath || (item.url ? item.url.toString().replace("file://", "") : "")
             if (p !== "")
                 paths.push(p)
