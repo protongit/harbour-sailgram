@@ -85,28 +85,13 @@ proveedor oficial.
 - **Firma/seguridad**: la caché de arranque (snapshot) vive solo en memoria del
   daemon; no se escribe ningún índice de chats en claro en disco (la base TDLib
   sigue cifrada con la clave del dispositivo).
-## 5. Iconos personalizados de los temas de foro (avatares)
+## 5. Iconos personalizados de los temas (implementado en 0.3.37)
 
-**Implementado:** cada tema muestra un avatar circular con el color del tema y
-el primer carácter (emoji o inicial) de su nombre. Es el mejor fallback
-disponible, no el icono custom emoji real.
+**Implementado:** además del color, cada tema muestra su icono custom emoji.
+`loadForumTopics` guarda `custom_emoji_id`; `loadTopicIcon` pide el sticker a
+`getCustomEmojiStickers`, descarga su miniatura y emite `topicIconReady`; la
+lista la muestra y cae al emoji/inicial del nombre mientras llega.
 
-**Bloqueo (precisión de enteros en JSON):**
-
-```
-forumTopicIcon color:int32 custom_emoji_id:int64 = ForumTopicIcon;
-
-tdutils/td/utils/JsonBuilder.h:
-class JsonLong {
-  friend StringBuilder &operator<<(StringBuilder &sb, const JsonLong &val) {
-    return sb << val.value_;          // se serializa como número JSON
-  }
-};
-```
-
-Los ids de emoji personalizado son ids de documento que superan 2^53; Qt los
-lee con `QJsonValue` (double) y pierde precisión antes de poder pasarlos a
-`getCustomEmojiStickers`, que exige el id exacto. Para mostrar los iconos haría
-falta una capa JSON que preserve int64 de extremo a extremo (tdjson → D-Bus →
-QQml), no sólo un cambio de UI. El color y el texto sí son exactos.
-
+La nota anterior sobre pérdida de precisión era incorrecta: el JSON de TDLib
+serializa `int64` como **string** (`td/tl/tl_json.h`, `JsonInt64`), no como
+número, por lo que Qt conserva el id exacto.

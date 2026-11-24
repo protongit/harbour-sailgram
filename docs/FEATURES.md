@@ -56,7 +56,7 @@ Estados: ✅ implementado · 🔶 parcial · ⬜ pendiente
 
 | Menú del chat (pulley) | ✅ | Sin iconos de buscar/temas en la cabecera: menú desplegable con buscar, llamada/vídeo, temas, info, silenciar y **eliminar chat / salir del grupo o canal** |
 | Avatar de cabecera | ✅ | Avatar mayor (hasta 72 px) en grupos, canales y contactos |
-| Avatares de temas (foro) | ✅/🔶 | Círculo de color con el emoji/inicial del nombre; los iconos custom emoji de Telegram no se descargan por precisión int64 (ver docs/LIMITATIONS.md) |
+| Avatares de temas (foro) | ✅ | Círculo de color + icono custom emoji real (getCustomEmojiStickers); emoji/inicial como fallback |
 | Secciones de contenido | ✅ | Contactos: Media/Archivos/Enlaces/Audio/Voz. Grupos/canales: Miembros/Media/Archivos/Audio/Enlaces/Voz/GIF (ChatMediaPage) |
 
 ## Multimedia

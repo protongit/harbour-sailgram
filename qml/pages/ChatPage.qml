@@ -528,6 +528,18 @@ Page {
     }
 
     Timer {
+        id: actionRetryTimer
+        interval: 150
+        repeat: true
+        onTriggered: {
+            if (!pageStack.busy) {
+                stop()
+                chatPage.runPendingMessageAction()
+            }
+        }
+    }
+
+    Timer {
         id: readArmTimer
         interval: 1500
         onTriggered: {
@@ -1379,6 +1391,71 @@ Page {
         return ""
     }
 
+    property string pendingMessageAction: ""
+    property string pendingReactionEmoji: ""
+    property real pendingMessageId: 0
+    property real pendingReactionMessageId: 0
+
+    function availableReactions() {
+        var av = tg.chatInfo(chatPage.chatId).available_reactions || ({})
+        var type = av["@type"] || ""
+        var list = []
+        if (type === "chatAvailableReactionsSome") {
+            var reactions = av.reactions || []
+            for (var i = 0; i < reactions.length; ++i) {
+                var r = reactions[i]
+                if (r["@type"] === "reactionTypeEmoji")
+                    list.push(r.emoji)
+            }
+        } else {
+            list = ["👍", "❤️", "🔥", "🎉", "😁", "😢", "👏", "🙏", "💯", "🤔"]
+        }
+        return list
+    }
+
+    function messageAction(action, emoji) {
+        pendingMessageAction = action
+        pendingMessageId = actionMessageId
+        pendingReactionEmoji = emoji || ""
+        actionsDialog.accept()
+    }
+
+    function runPendingMessageAction() {
+        if (pageStack.busy) {
+            actionRetryTimer.restart()
+            return
+        }
+        var action = pendingMessageAction
+        var id = pendingMessageId
+        var emoji = pendingReactionEmoji
+        pendingMessageAction = ""
+        pendingReactionEmoji = ""
+        if (action === "reply")
+            chatPage.replyTo(id)
+        else if (action === "edit")
+            chatPage.startEdit(id)
+        else if (action === "copy")
+            tg.copyToClipboard(actionText)
+        else if (action === "translate")
+            tg.translateMessage(id, "es")
+        else if (action === "link")
+            tg.copyMessageLink(id)
+        else if (action === "forward")
+            chatPage.forwardMessage(id)
+        else if (action === "react")
+            tg.addReaction(id, emoji)
+        else if (action === "reactPicker") {
+            chatPage.pendingReactionMessageId = id
+            reactionDialog.open()
+        }
+        else if (action === "pin")
+            tg.pinMessage(id, !actionInfo.is_pinned)
+        else if (action === "stopLive")
+            tg.stopLiveLocation()
+        else if (action === "delete")
+            deleteDialog.open()
+    }
+
     function openMessageActions(messageId) {
         actionMessageId = messageId
         actionsDialog.open()
@@ -1387,6 +1464,12 @@ Page {
     Dialog {
         id: actionsDialog
         allowedOrientations: defaultAllowedOrientations
+        onDone: {
+            if (result === DialogResult.Accepted && chatPage.pendingMessageAction !== "")
+                chatPage.runPendingMessageAction()
+            else
+                chatPage.pendingMessageAction = ""
+        }
 
         SilicaFlickable {
             anchors.fill: parent
@@ -1404,103 +1487,59 @@ Page {
                 NavRow {
                     text: "Responder"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        chatPage.replyTo(actionMessageId)
-                    }
+                    onClicked: chatPage.messageAction("reply")
                 }
                 NavRow {
                     visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageText"
                     text: "Editar"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        chatPage.startEdit(actionMessageId)
-                    }
+                    onClicked: chatPage.messageAction("edit")
                 }
                 NavRow {
                     visible: actionText !== ""
                     text: "Copiar texto"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.copyToClipboard(actionText)
-                    }
+                    onClicked: chatPage.messageAction("copy")
                 }
                 NavRow {
                     visible: actionText !== ""
                     text: "Traducir al español"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.translateMessage(actionMessageId, "es")
-                    }
+                    onClicked: chatPage.messageAction("translate")
                 }
                 NavRow {
                     text: "Copiar enlace del mensaje"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.copyMessageLink(actionMessageId)
-                    }
+                    onClicked: chatPage.messageAction("link")
                 }
                 NavRow {
                     text: "Reenviar"
                     chevron: true
-                    onClicked: {
-                        actionsDialog.accept()
-                        chatPage.forwardMessage(actionMessageId)
-                    }
+                    onClicked: chatPage.messageAction("forward")
                 }
                 NavRow {
-                    text: "Reaccionar 👍"
-                    chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.addReaction(actionMessageId, "👍")
-                    }
-                }
-                NavRow {
-                    text: "Reaccionar ❤️"
-                    chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.addReaction(actionMessageId, "❤️")
-                    }
+                    text: "Reaccionar"
+                    chevron: true
+                    onClicked: chatPage.messageAction("reactPicker")
                 }
                 NavRow {
                     text: actionInfo.is_pinned ? "Desfijar" : "Fijar"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.pinMessage(actionMessageId, !actionInfo.is_pinned)
-                    }
+                    onClicked: chatPage.messageAction("pin")
                 }
                 NavRow {
                     visible: actionIsOut && (actionInfo.content || {})["@type"] === "messageLiveLocation"
                     text: "Detener ubicación en vivo"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        tg.stopLiveLocation()
-                    }
+                    onClicked: chatPage.messageAction("stopLive")
                 }
                 NavRow {
                     text: "Eliminar"
                     chevron: false
-                    onClicked: {
-                        actionsDialog.accept()
-                        deleteTimer.restart()
-                    }
+                    onClicked: chatPage.messageAction("delete")
                 }
             }
         }
-    }
-
-    Timer {
-        id: deleteTimer
-        interval: 250
-        onTriggered: deleteDialog.open()
     }
 
     Dialog {
@@ -1534,6 +1573,62 @@ Page {
             }
         }
         onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)
+    }
+
+    Dialog {
+        id: reactionDialog
+        allowedOrientations: defaultAllowedOrientations
+
+        SilicaFlickable {
+            anchors.fill: parent
+            contentHeight: reactionColumn.height + Theme.paddingLarge
+
+            Column {
+                id: reactionColumn
+                width: parent.width
+                spacing: Theme.paddingMedium
+
+                DialogHeader {
+                    title: "Reaccionar"
+                    acceptText: ""
+                }
+
+                Flow {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    spacing: Theme.paddingSmall
+
+                    Repeater {
+                        model: chatPage.availableReactions()
+                        delegate: Item {
+                            width: Theme.itemSizeSmall
+                            height: width
+                            Label {
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pixelSize: Theme.fontSizeLarge
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    reactionDialog.accept()
+                                    tg.addReaction(chatPage.pendingReactionMessageId, modelData)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    visible: chatPage.availableReactions().length === 0
+                    text: "No hay reacciones disponibles en este chat."
+                    wrapMode: Text.Wrap
+                    color: Theme.secondaryColor
+                }
+            }
+        }
     }
 
     RemorsePopup { id: deleteRemorse }

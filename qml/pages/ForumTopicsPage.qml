@@ -9,10 +9,16 @@ Page {
 
     property real chatId: 0
     property var topics: []
+    property var iconPaths: ({})
 
     Connections {
         target: tg
         onForumTopicsReady: topics = topicsList
+        onTopicIconReady: {
+            var paths = topicsPage.iconPaths
+            paths[emojiId] = path
+            topicsPage.iconPaths = paths
+        }
         onForumTopicCreated: tg.loadForumTopics(topicsPage.chatId)
         onOperationOk: {
             if (op === "topicDeleted" || op === "topicRenamed")
@@ -53,6 +59,7 @@ Page {
                 spacing: Theme.paddingMedium
 
                 Rectangle {
+                    id: topicAvatar
                     anchors.verticalCenter: parent.verticalCenter
                     width: Theme.itemSizeSmall
                     height: width
@@ -60,8 +67,10 @@ Page {
                     color: Qt.rgba(((modelData.iconColor >> 16) & 255) / 255,
                                    ((modelData.iconColor >> 8) & 255) / 255,
                                    (modelData.iconColor & 255) / 255, 1.0)
+
                     Label {
                         anchors.centerIn: parent
+                        visible: topicsPage.iconPaths[modelData.iconEmojiId] === undefined
                         text: {
                             if (modelData.name.length === 0)
                                 return "#"
@@ -75,6 +84,21 @@ Page {
                         }
                         color: "white"
                         font.pixelSize: Theme.fontSizeMedium
+                    }
+
+                    Image {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.72
+                        height: width
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        visible: topicsPage.iconPaths[modelData.iconEmojiId] !== undefined
+                        source: visible ? "file://" + topicsPage.iconPaths[modelData.iconEmojiId] : ""
+                    }
+
+                    Component.onCompleted: {
+                        if (modelData.iconEmojiId && modelData.iconEmojiId !== "0")
+                            tg.loadTopicIcon(modelData.iconEmojiId)
                     }
                 }
 

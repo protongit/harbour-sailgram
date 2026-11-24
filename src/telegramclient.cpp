@@ -2450,6 +2450,11 @@ void TelegramClient::loadForumTopics(qint64 chatId)
             e.insert(QStringLiteral("id"), id);
             e.insert(QStringLiteral("name"), info.value(QStringLiteral("name")).toString());
             e.insert(QStringLiteral("iconColor"), info.value(QStringLiteral("icon")).toObject().value(QStringLiteral("color")).toInt());
+            const QJsonValue emojiValue = info.value(QStringLiteral("icon")).toObject()
+                    .value(QStringLiteral("custom_emoji_id"));
+            e.insert(QStringLiteral("iconEmojiId"), emojiValue.isString()
+                     ? emojiValue.toString()
+                     : QString::number(emojiValue.toVariant().toLongLong()));
             e.insert(QStringLiteral("isClosed"), info.value(QStringLiteral("is_closed")).toBool());
             e.insert(QStringLiteral("isGeneral"), info.value(QStringLiteral("is_general")).toBool());
             e.insert(QStringLiteral("unreadCount"), t.value(QStringLiteral("unread_count")).toInt());
@@ -2462,6 +2467,51 @@ void TelegramClient::loadForumTopics(qint64 chatId)
             return a.toMap().value(QStringLiteral("order")).toLongLong() > b.toMap().value(QStringLiteral("order")).toLongLong();
         });
         emit forumTopicsReady(list);
+    }, true);
+}
+
+void TelegramClient::loadTopicIcon(const QString &emojiId)
+{
+    if (emojiId.isEmpty() || emojiId == QLatin1String("0"))
+        return;
+    if (m_topicIconPaths.contains(emojiId)) {
+        emit topicIconReady(emojiId, m_topicIconPaths.value(emojiId));
+        return;
+    }
+    if (m_topicIconPending.contains(emojiId))
+        return;
+    m_topicIconPending.insert(emojiId);
+    QJsonObject req = makeRequest(QStringLiteral("getCustomEmojiStickers"));
+    req.insert(QStringLiteral("custom_emoji_ids"), QJsonArray{emojiId});
+    sendRequest(req, [this, emojiId](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() != QLatin1String("stickers")) {
+            m_topicIconPending.remove(emojiId);
+            return;
+        }
+        const QJsonArray stickers = resp.value(QStringLiteral("stickers")).toArray();
+        if (stickers.isEmpty()) {
+            m_topicIconPending.remove(emojiId);
+            return;
+        }
+        const QJsonObject sticker = stickers.first().toObject();
+        int fid = sticker.value(QStringLiteral("thumbnail")).toObject()
+                .value(QStringLiteral("file")).toObject().value(QStringLiteral("id")).toInt();
+        if (!fid)
+            fid = sticker.value(QStringLiteral("sticker")).toObject()
+                    .value(QStringLiteral("id")).toInt();
+        if (!fid) {
+            m_topicIconPending.remove(emojiId);
+            return;
+        }
+        ensureFileDownloaded(fid, 1);
+        const QString path = filePath(fid);
+        if (!path.isEmpty()) {
+            m_topicIconPaths.insert(emojiId, path);
+            m_topicIconPending.remove(emojiId);
+            emit topicIconReady(emojiId, path);
+        } else {
+            m_topicIconFiles.insert(fid, emojiId);
+        }
     }, true);
 }
 
@@ -3169,7 +3219,11 @@ void TelegramClient::addReaction(qint64 messageId, const QString &emoji)
         {QStringLiteral("emoji"), emoji}});
     req.insert(QStringLiteral("is_big"), false);
     req.insert(QStringLiteral("update_recent_reactions"), true);
-    sendRequest(req);
+    sendRequest(req, [this](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
+            emit operationFailed(QStringLiteral("addReaction"),
+                                 resp.value(QStringLiteral("message")).toString());
+    });
 }
 
 void TelegramClient::votePoll(qint64 messageId, const QVariantList &optionIds)

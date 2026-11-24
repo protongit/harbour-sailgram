@@ -222,6 +222,7 @@ public:
     Q_INVOKABLE void openMessageLink(const QString &url);
     Q_INVOKABLE void copyMessageLink(qint64 messageId);
     Q_INVOKABLE void loadForumTopics(qint64 chatId);
+    Q_INVOKABLE void loadTopicIcon(const QString &emojiId);
     Q_INVOKABLE void createForumTopic(qint64 chatId, const QString &name);
     Q_INVOKABLE void openTopic(int topicId);
     Q_INVOKABLE void closeTopic();
@@ -445,6 +446,7 @@ signals:
     void avatarRevisionChanged();
     void currentTopicChanged();
     void forumTopicsReady(const QVariantList &topicsList);
+    void topicIconReady(const QString &emojiId, const QString &path);
     void forumTopicCreated(int topicId);
     void fileReady(int fileId, const QString &path);
     void translationReady(qint64 messageId, const QString &translatedText);
@@ -541,6 +543,9 @@ private:
     QHash<qint64, QJsonObject> m_messages_cache;
     QHash<int, QJsonObject> m_files;
     QHash<qint64, QJsonObject> m_basicGroups;
+    QHash<QString, QString> m_topicIconPaths;
+    QHash<int, QString> m_topicIconFiles;
+    QSet<QString> m_topicIconPending;
     QVariantList m_stickerSetsCache;
     QHash<QString, QVariantList> m_stickerSetCache;
     QVariantList m_recentStickersCache;

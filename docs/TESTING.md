@@ -317,3 +317,16 @@ MediaViewerPage, VideoPlayerPage y ChatMediaPage.
 - Borrado: el mensaje se elimina del modelo al recibir `ok`; los errores de
   TDLib se muestran en el banner; “Eliminar” se oculta si el mensaje no se
   puede borrar y “para todos” solo si `can_be_deleted_for_all_users`.
+
+## Acciones de mensaje 0.3.37
+
+- Reenviar, reaccionar y eliminar se ejecutan en `actionsDialog.onDone` y, si
+  `pageStack.busy` sigue activo, un `actionRetryTimer` espera a que termine la
+  transición antes de abrir la página/diálogo o enviar la petición.
+- Reaccionar abre un selector con las reacciones permitidas por el chat
+  (`chat.available_reactions`); antes había dos emojis fijos que TDLib podía
+  rechazar con “The reaction isn't available for the message”.
+- Prueba de backend en el build: `[deletetest] PASS`, `[contenttest] PASS`.
+  La prueba automática de la UI se ejecutó con `TOPMOST=0` (ventana de pruebas
+  no enfocada), así que `pageStack.busy` no termina y el reintento no puede
+  completar; en la app activa el reintento dispara al acabar la transición.
