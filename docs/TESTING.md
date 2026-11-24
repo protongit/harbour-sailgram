@@ -301,3 +301,19 @@ MediaViewerPage, VideoPlayerPage y ChatMediaPage.
 [unreadtest] PASS: unread is 0 (was 1)
 [historytest] PASS: loaded 51 messages for "Contacto de prueba"
 ```
+
+## Estado 0.3.33 (2026-11-24)
+
+- Instalada en el teléfono: **0.3.31**. RPM **0.3.33** copiado en
+  `/home/defaultuser/`; `pkcon install-local` falla con
+  `Failed to obtain authentication` (requiere `devel-su` y la contraseña del
+  usuario). Verificación en la app instalada pendiente de ese paso manual.
+- Árbol de pruebas 0.3.33:
+  `[qmlcheck] 53 files, 0 errors`,
+  `[deletetest] PASS: message ... removed`,
+  `[contenttest] PASS ... 29 sets / 74 stickers / 100 media`.
+- Menú pulley: `headerFlick.z = 100`, `clip: false`, por encima de los banners
+  (`z:6/8`) y la lista. Verificación visual pendiente de instalar.
+- Borrado: el mensaje se elimina del modelo al recibir `ok`; los errores de
+  TDLib se muestran en el banner; “Eliminar” se oculta si el mensaje no se
+  puede borrar y “para todos” solo si `can_be_deleted_for_all_users`.
