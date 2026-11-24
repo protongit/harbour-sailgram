@@ -1395,6 +1395,7 @@ Page {
     property string pendingReactionEmoji: ""
     property real pendingMessageId: 0
     property real pendingReactionMessageId: 0
+    property bool confirmingDelete: false
 
     function availableReactions() {
         var av = tg.chatInfo(chatPage.chatId).available_reactions || ({})
@@ -1465,6 +1466,7 @@ Page {
         id: actionsDialog
         allowedOrientations: defaultAllowedOrientations
         onDone: {
+            chatPage.confirmingDelete = false
             if (result === DialogResult.Accepted && chatPage.pendingMessageAction !== "")
                 chatPage.runPendingMessageAction()
             else
@@ -1517,10 +1519,32 @@ Page {
                     chevron: true
                     onClicked: chatPage.messageAction("forward")
                 }
-                NavRow {
-                    text: "Reaccionar"
-                    chevron: true
-                    onClicked: chatPage.messageAction("reactPicker")
+                SectionHeader { text: "Reaccionar" }
+
+                Flow {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    spacing: Theme.paddingSmall
+
+                    Repeater {
+                        model: chatPage.availableReactions()
+                        delegate: Item {
+                            width: Theme.itemSizeSmall
+                            height: width
+                            Label {
+                                anchors.centerIn: parent
+                                text: modelData
+                                font.pixelSize: Theme.fontSizeLarge
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    tg.addReaction(chatPage.actionMessageId, modelData)
+                                    actionsDialog.accept()
+                                }
+                            }
+                        }
+                    }
                 }
                 NavRow {
                     text: actionInfo.is_pinned ? "Desfijar" : "Fijar"
@@ -1536,7 +1560,36 @@ Page {
                 NavRow {
                     text: "Eliminar"
                     chevron: false
-                    onClicked: chatPage.messageAction("delete")
+                    onClicked: chatPage.confirmingDelete = true
+                }
+
+                Column {
+                    width: parent.width
+                    visible: chatPage.confirmingDelete
+                    spacing: Theme.paddingSmall
+
+                    Label {
+                        x: Theme.horizontalPageMargin
+                        width: parent.width - 2 * x
+                        text: "¿Eliminar este mensaje?"
+                        wrapMode: Text.Wrap
+                        color: Theme.secondaryColor
+                    }
+                    TextSwitch {
+                        id: inlineRevokeSwitch
+                        text: "Eliminar para todos"
+                        checked: chatPage.actionIsOut
+                        visible: chatPage.actionIsOut
+                    }
+                    Button {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Eliminar"
+                        onClicked: {
+                            tg.deleteMessages([chatPage.actionMessageId], inlineRevokeSwitch.checked)
+                            chatPage.confirmingDelete = false
+                            actionsDialog.accept()
+                        }
+                    }
                 }
             }
         }
