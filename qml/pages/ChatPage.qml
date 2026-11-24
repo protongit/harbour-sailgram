@@ -118,6 +118,10 @@ Page {
         width: parent.width
         height: topArea.height
         contentHeight: topArea.height
+        // The pulley menu is a child of this flickable; it must be stacked
+        // above the pinned banner, messages and overlays.
+        z: 100
+        clip: false
 
         PullDownMenu {
             MenuItem {
@@ -1366,6 +1370,9 @@ Page {
     property real actionMessageId: 0
     property var actionInfo: actionMessageId !== 0 ? tg.messageInfo(actionMessageId) : ({})
     property bool actionIsOut: actionInfo.is_outgoing === true
+    readonly property bool canDeleteMessage: actionInfo.can_be_deleted_only_for_self === true
+                                              || actionInfo.can_be_deleted_for_all_users === true
+    readonly property bool canDeleteForAll: actionInfo.can_be_deleted_for_all_users === true
     property string actionText: {
         var c = actionInfo.content || {}
         if (c["@type"] === "messageText")
@@ -1482,6 +1489,7 @@ Page {
                     }
                 }
                 NavRow {
+                    visible: chatPage.canDeleteMessage
                     text: "Eliminar"
                     chevron: false
                     onClicked: {
@@ -1524,12 +1532,13 @@ Page {
                 TextSwitch {
                     id: revokeSwitch
                     text: "Eliminar para todos"
-                    checked: actionIsOut
-                    visible: actionIsOut
+                    checked: chatPage.canDeleteForAll && chatPage.actionIsOut
+                    visible: chatPage.canDeleteForAll
                 }
             }
         }
-        onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)
+        onAccepted: tg.deleteMessages([actionMessageId],
+                                      chatPage.canDeleteForAll && revokeSwitch.checked)
     }
 
     RemorsePopup { id: deleteRemorse }

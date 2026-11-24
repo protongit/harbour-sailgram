@@ -744,6 +744,99 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--deletetest") == 0) {
+            // Sends a text message to Saved Messages, deletes it through the
+            // production path and verifies it disappears from the model.
+            QCoreApplication dApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(45000);
+            bool pass = false;
+            bool started = false;
+            bool sent = false;
+            bool deleting = false;
+            qint64 messageId = 0;
+            const QString text = QStringLiteral("Sailgram delete test ")
+                    + QString::number(QDateTime::currentMSecsSinceEpoch());
+            auto sendAfterOpen = [&]() {
+                QTimer::singleShot(1500, &client, [&]() {
+                    qInfo() << "[deletetest] sending" << text;
+                    client.sendText(text);
+                    sent = true;
+                });
+            };
+            QObject::connect(&client, &TelegramClient::chatCreated, [&](qint64 id) {
+                client.openChat(id);
+                sendAfterOpen();
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed,
+                             [&](const QString &op, const QString &err) {
+                if (op == "deleteMessages") {
+                    qInfo() << "[deletetest] delete error:" << err;
+                    loop.quit();
+                }
+            });
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.authState() != "ready")
+                    return;
+                if (!started && client.myId() != 0) {
+                    started = true;
+                    qint64 selfChat = 0;
+                    for (int i = 0; i < client.chatList()->rowCount(); ++i) {
+                        const qint64 cid = client.chatList()->chatIdAt(i);
+                        if (client.chatInfo(cid).value(QStringLiteral("userId")).toLongLong()
+                                == client.myId()) {
+                            selfChat = cid;
+                            break;
+                        }
+                    }
+                    if (selfChat != 0) {
+                        client.openChat(selfChat);
+                        sendAfterOpen();
+                    } else {
+                        client.createPrivateChat(client.myId());
+                    }
+                    return;
+                }
+                if (sent && !deleting) {
+                    const int rows = client.messages() ? client.messages()->rowCount() : 0;
+                    for (int i = 0; i < rows; ++i) {
+                        const qint64 mid = client.messages()->messageIdAt(i);
+                        const QJsonObject msg = client.messageObject(mid);
+                        const QJsonObject content = msg.value(QStringLiteral("content")).toObject();
+                        const QString t = content.value(QStringLiteral("text")).toObject()
+                                .value(QStringLiteral("text")).toString();
+                        if (t == text) {
+                            messageId = mid;
+                            deleting = true;
+                            qInfo() << "[deletetest] deleting message" << mid;
+                            client.deleteMessages(QVariantList() << mid, true);
+                            break;
+                        }
+                    }
+                }
+                if (deleting && messageId != 0) {
+                    if (client.messages()->rowOf(messageId) < 0
+                            || client.messageObject(messageId).isEmpty()) {
+                        pass = true;
+                        qInfo() << "[deletetest] PASS: message" << messageId << "removed";
+                        loop.quit();
+                    }
+                }
+            });
+            client.start();
+            poll->start();
+            loop.exec();
+            if (!pass)
+                qInfo() << "[deletetest] FAIL";
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

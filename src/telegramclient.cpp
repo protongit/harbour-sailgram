@@ -3069,11 +3069,30 @@ void TelegramClient::deleteMessages(const QVariantList &messageIds, bool revoke)
     QJsonObject req = makeRequest(QStringLiteral("deleteMessages"));
     req.insert(QStringLiteral("chat_id"), m_currentChatId);
     QJsonArray ids;
-    for (const QVariant &v : messageIds)
-        ids.append(v.toLongLong());
+    QVector<qint64> numericIds;
+    for (const QVariant &v : messageIds) {
+        const qint64 id = v.toLongLong();
+        if (id <= 0)
+            continue;
+        ids.append(id);
+        numericIds.append(id);
+    }
+    if (ids.isEmpty())
+        return;
     req.insert(QStringLiteral("message_ids"), ids);
     req.insert(QStringLiteral("revoke"), revoke);
-    sendRequest(req);
+    sendRequest(req, [this, numericIds](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("ok")) {
+            // Remove immediately; updateDeleteMessages may arrive later.
+            for (const qint64 id : numericIds)
+                m_messages_cache.remove(id);
+            m_messages.removeMessages(numericIds);
+            emit operationOk(QStringLiteral("deleteMessages"));
+        } else if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            emit operationFailed(QStringLiteral("deleteMessages"),
+                                 resp.value(QStringLiteral("message")).toString());
+        }
+    });
 }
 
 void TelegramClient::forwardMessages(qint64 fromChatId, const QVariantList &messageIds, qint64 toChatId)
