@@ -1370,9 +1370,6 @@ Page {
     property real actionMessageId: 0
     property var actionInfo: actionMessageId !== 0 ? tg.messageInfo(actionMessageId) : ({})
     property bool actionIsOut: actionInfo.is_outgoing === true
-    readonly property bool canDeleteMessage: actionInfo.can_be_deleted_only_for_self === true
-                                              || actionInfo.can_be_deleted_for_all_users === true
-    readonly property bool canDeleteForAll: actionInfo.can_be_deleted_for_all_users === true
     property string actionText: {
         var c = actionInfo.content || {}
         if (c["@type"] === "messageText")
@@ -1489,7 +1486,6 @@ Page {
                     }
                 }
                 NavRow {
-                    visible: chatPage.canDeleteMessage
                     text: "Eliminar"
                     chevron: false
                     onClicked: {
@@ -1532,13 +1528,12 @@ Page {
                 TextSwitch {
                     id: revokeSwitch
                     text: "Eliminar para todos"
-                    checked: chatPage.canDeleteForAll && chatPage.actionIsOut
-                    visible: chatPage.canDeleteForAll
+                    checked: chatPage.actionIsOut
+                    visible: chatPage.actionIsOut
                 }
             }
         }
-        onAccepted: tg.deleteMessages([actionMessageId],
-                                      chatPage.canDeleteForAll && revokeSwitch.checked)
+        onAccepted: tg.deleteMessages([actionMessageId], revokeSwitch.checked)
     }
 
     RemorsePopup { id: deleteRemorse }
