@@ -330,3 +330,18 @@ MediaViewerPage, VideoPlayerPage y ChatMediaPage.
   La prueba automática de la UI se ejecutó con `TOPMOST=0` (ventana de pruebas
   no enfocada), así que `pageStack.busy` no termina y el reintento no puede
   completar; en la app activa el reintento dispara al acabar la transición.
+
+## Reacciones por chat/mensaje (0.3.39)
+
+`getMessageAvailableReactions` se consulta al abrir las acciones. En el
+dispositivo:
+
+```
+Saved Messages: []
+Grupo:        ["👍","❤","👎","🔥", ...]  (76 emojis)
+```
+
+Saved Messages no ofrece reacciones emoji, así que no se muestra selector ni
+se envía nada. En grupos se usa exactamente la lista devuelta; el error
+anterior venía de enviar `"❤️"` (con selector de variación) cuando el servidor
+esperaba `"❤"` (sin él).

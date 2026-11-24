@@ -223,6 +223,7 @@ public:
     Q_INVOKABLE void copyMessageLink(qint64 messageId);
     Q_INVOKABLE void loadForumTopics(qint64 chatId);
     Q_INVOKABLE void loadTopicIcon(const QString &emojiId);
+    Q_INVOKABLE void loadMessageReactions(qint64 chatId, qint64 messageId);
     Q_INVOKABLE void createForumTopic(qint64 chatId, const QString &name);
     Q_INVOKABLE void openTopic(int topicId);
     Q_INVOKABLE void closeTopic();
@@ -447,6 +448,8 @@ signals:
     void currentTopicChanged();
     void forumTopicsReady(const QVariantList &topicsList);
     void topicIconReady(const QString &emojiId, const QString &path);
+    void messageReactionsReady(qint64 chatId, qint64 messageId,
+                               const QVariantList &reactions, const QString &reason);
     void forumTopicCreated(int topicId);
     void fileReady(int fileId, const QString &path);
     void translationReady(qint64 messageId, const QString &translatedText);

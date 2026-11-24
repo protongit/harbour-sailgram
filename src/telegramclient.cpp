@@ -2515,6 +2515,38 @@ void TelegramClient::loadTopicIcon(const QString &emojiId)
     }, true);
 }
 
+void TelegramClient::loadMessageReactions(qint64 chatId, qint64 messageId)
+{
+    QJsonObject req = makeRequest(QStringLiteral("getMessageAvailableReactions"));
+    req.insert(QStringLiteral("chat_id"), chatId);
+    req.insert(QStringLiteral("message_id"), messageId);
+    req.insert(QStringLiteral("row_size"), 12);
+    sendRequest(req, [this, chatId, messageId](const QJsonObject &resp) {
+        QVariantList reactions;
+        QString reason;
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("availableReactions")) {
+            const QJsonObject unavailability = resp.value(QStringLiteral("unavailability_reason")).toObject();
+            if (!unavailability.isEmpty())
+                reason = unavailability.value(QStringLiteral("@type")).toString();
+            auto appendReactions = [&reactions](const QJsonArray &array) {
+                for (const QJsonValue &value : array) {
+                    const QJsonObject type = value.toObject().value(QStringLiteral("type")).toObject();
+                    if (type.value(QStringLiteral("@type")).toString()
+                            != QLatin1String("reactionTypeEmoji"))
+                        continue;
+                    const QString emoji = type.value(QStringLiteral("emoji")).toString();
+                    if (!emoji.isEmpty() && !reactions.contains(emoji))
+                        reactions.append(emoji);
+                }
+            };
+            appendReactions(resp.value(QStringLiteral("top_reactions")).toArray());
+            appendReactions(resp.value(QStringLiteral("recent_reactions")).toArray());
+            appendReactions(resp.value(QStringLiteral("popular_reactions")).toArray());
+        }
+        emit messageReactionsReady(chatId, messageId, reactions, reason);
+    }, true);
+}
+
 void TelegramClient::createForumTopic(qint64 chatId, const QString &name)
 {
     QJsonObject req = makeRequest(QStringLiteral("createForumTopic"));

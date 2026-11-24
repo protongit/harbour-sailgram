@@ -1214,6 +1214,13 @@ Page {
             if (chatId === chatPage.chatId)
                 messageList.positionViewAtBeginning()
         }
+        onMessageReactionsReady: {
+            if (messageId === chatPage.actionMessageId) {
+                chatPage.messageReactions = reactions
+                chatPage.reactionUnavailableReason = reason
+                chatPage.reactionsLoading = false
+            }
+        }
         onCallbackAnswerReceived: {
             if (showAlert) {
                 callbackAlertDialog.answerText = answerText
@@ -1396,6 +1403,9 @@ Page {
     property real pendingMessageId: 0
     property real pendingReactionMessageId: 0
     property bool confirmingDelete: false
+    property var messageReactions: []
+    property string reactionUnavailableReason: ""
+    property bool reactionsLoading: false
 
     function availableReactions() {
         var av = tg.chatInfo(chatPage.chatId).available_reactions || ({})
@@ -1459,6 +1469,10 @@ Page {
 
     function openMessageActions(messageId) {
         actionMessageId = messageId
+        messageReactions = []
+        reactionUnavailableReason = ""
+        reactionsLoading = true
+        tg.loadMessageReactions(chatId, messageId)
         actionsDialog.open()
     }
 
@@ -1519,15 +1533,46 @@ Page {
                     chevron: true
                     onClicked: chatPage.messageAction("forward")
                 }
-                SectionHeader { text: "Reaccionar" }
+                SectionHeader {
+                    visible: chatPage.messageReactions.length > 0
+                             || chatPage.reactionUnavailableReason !== ""
+                             || chatPage.reactionsLoading
+                    text: "Reaccionar"
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    visible: chatPage.reactionsLoading
+                    text: "Cargando reacciones…"
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
+
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    visible: chatPage.reactionUnavailableReason !== ""
+                    text: chatPage.reactionUnavailableReason === "reactionUnavailabilityReasonGuest"
+                          ? "Únete al grupo para poder reaccionar."
+                          : chatPage.reactionUnavailableReason === "reactionUnavailabilityReasonAnonymousAdministrator"
+                            ? "No puedes reaccionar como administrador anónimo."
+                            : chatPage.reactionUnavailableReason === "reactionUnavailabilityReasonRestricted"
+                              ? "Estás restringido en este chat."
+                              : "Este mensaje no admite reacciones."
+                    wrapMode: Text.Wrap
+                    color: Theme.secondaryColor
+                    font.pixelSize: Theme.fontSizeExtraSmall
+                }
 
                 Flow {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * x
                     spacing: Theme.paddingSmall
+                    visible: chatPage.messageReactions.length > 0
 
                     Repeater {
-                        model: chatPage.availableReactions()
+                        model: chatPage.messageReactions
                         delegate: Item {
                             width: Theme.itemSizeSmall
                             height: width
