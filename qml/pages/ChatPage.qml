@@ -85,6 +85,7 @@ Page {
                 tg.editMessageText(editingMessageId, text)
             editingMessageId = 0
             composer.text = ""
+            focusComposerTimer.restart()
             return
         }
         if (text === "")
@@ -92,6 +93,15 @@ Page {
         tg.sendText(text)
         composer.text = ""
         tg.saveDraft("")
+        // Tapping the send button steals focus; give it back to the composer.
+        composer.forceActiveFocus()
+        focusComposerTimer.restart()
+    }
+
+    Timer {
+        id: focusComposerTimer
+        interval: 100
+        onTriggered: composer.forceActiveFocus()
     }
 
     function forwardMessage(messageId) {
