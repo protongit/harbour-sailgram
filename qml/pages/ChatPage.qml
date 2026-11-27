@@ -134,6 +134,18 @@ Page {
         clip: false
 
         PullDownMenu {
+            id: chatMenu
+            // The default Sailfish background is translucent; this menu is
+            // inside the header flickable and would otherwise overlap the
+            // message list text without dimming it.
+            background: Component {
+                Rectangle {
+                    anchors.fill: parent
+                    opacity: chatMenu.active ? 1.0 : 0.0
+                    color: Theme.highlightBackgroundColor
+                }
+            }
+
             MenuItem {
                 text: "Buscar en el chat"
                 onClicked: {
