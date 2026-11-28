@@ -13,6 +13,11 @@ Cliente nativo de Telegram para Sailfish OS (QML/Silica + C++), construido sobre
 MTProto completo, por lo que Sailgram hereda el mismo backend que los clientes
 oficiales.
 
+## Descargas
+
+Los RPM para Sailfish OS 5.x aarch64 están en
+[Releases](https://github.com/protongit/harbour-sailgram/releases).
+
 ## Funcionalidades
 
 Ver [docs/FEATURES.md](docs/FEATURES.md) para la matriz completa de
