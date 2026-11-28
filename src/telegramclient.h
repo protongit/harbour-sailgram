@@ -502,6 +502,7 @@ private:
     QString encryptionKey();
     QJsonObject inputMessageText(const QString &text) const;
     QJsonObject inputFile(const QString &pathOrId) const;
+    QString preparePhoto(const QString &path, int *width, int *height);
     QString mediaCaption(const QJsonObject &content) const;
     QVariantMap mediaItem(const QJsonObject &message);
     void updateBotKeyboard(const QJsonObject &message);
@@ -515,6 +516,7 @@ private:
     QHash<quint64, std::function<void(const QJsonObject &)>> m_callbacks;
     QSet<quint64> m_silentExtras;
     int m_autoFill;
+    int m_photoSeq;
     qint64 m_startedAtMs;
     bool m_parametersSent;
     bool m_keySent;

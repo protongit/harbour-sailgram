@@ -837,6 +837,88 @@ int main(int argc, char *argv[])
             return pass ? 0 : 1;
         }
 
+        if (qstrcmp(argv[i], "--phototest") == 0) {
+            // Sends one photo or an album to Saved Messages through the real
+            // path and waits for the server to confirm the upload.
+            QVariantList paths;
+            for (int j = i + 1; j < argc && argv[j][0] != '-'; ++j)
+                paths.append(QString::fromLocal8Bit(argv[j]));
+            if (paths.isEmpty()) {
+                qInfo() << "[phototest] usage: --phototest <photo> [photo...]";
+                return 2;
+            }
+            QCoreApplication pApp(argc, argv);
+            TelegramClient client;
+            QEventLoop loop;
+            QTimer timeout;
+            timeout.setSingleShot(true);
+            QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+            timeout.start(180000);
+            bool started = false;
+            bool sending = false;
+            bool failed = false;
+            int sentCount = 0;
+            auto sendAfterOpen = [&]() {
+                QTimer::singleShot(1500, &client, [&]() {
+                    qInfo() << "[phototest] sending" << paths.size() << "photo(s)";
+                    if (paths.size() == 1)
+                        client.sendPhoto(paths.first().toString(), QString());
+                    else
+                        client.sendAlbum(paths, QString());
+                    sending = true;
+                });
+            };
+            QObject::connect(&client, &TelegramClient::chatCreated, [&](qint64 id) {
+                client.openChat(id);
+                sendAfterOpen();
+            });
+            QObject::connect(&client, &TelegramClient::operationFailed,
+                             [&](const QString &op, const QString &err) {
+                if (op == "sendPhoto" || op == "sendAlbum") {
+                    failed = true;
+                    qInfo() << "[phototest] FAIL" << op << err;
+                    loop.quit();
+                }
+            });
+            QObject::connect(&client, &TelegramClient::messageSent, [&](qint64 chatId) {
+                if (!sending || chatId != client.currentChatId())
+                    return;
+                ++sentCount;
+                qInfo() << "[phototest] delivered" << sentCount << "/" << paths.size();
+                if (sentCount >= paths.size())
+                    loop.quit();
+            });
+            QTimer *poll = new QTimer(&client);
+            poll->setInterval(1000);
+            QObject::connect(poll, &QTimer::timeout, [&]() {
+                if (client.authState() != "ready" || started || client.myId() == 0)
+                    return;
+                started = true;
+                qint64 selfChat = 0;
+                for (int r = 0; r < client.chatList()->rowCount(); ++r) {
+                    const qint64 cid = client.chatList()->chatIdAt(r);
+                    if (client.chatInfo(cid).value(QStringLiteral("userId")).toLongLong()
+                            == client.myId()) {
+                        selfChat = cid;
+                        break;
+                    }
+                }
+                if (selfChat != 0) {
+                    client.openChat(selfChat);
+                    sendAfterOpen();
+                } else {
+                    client.createPrivateChat(client.myId());
+                }
+            });
+            client.start();
+            poll->start();
+            loop.exec();
+            const bool pass = !failed && sentCount >= paths.size();
+            qInfo() << "[phototest]" << (pass ? "PASS" : "FAIL")
+                    << sentCount << "/" << paths.size();
+            return pass ? 0 : 1;
+        }
+
         if (qstrcmp(argv[i], "--qmlcheck") == 0) {
             // Compile every QML file without instantiating or showing anything.
             QScopedPointer<QGuiApplication> qapp(SailfishApp::application(argc, argv));

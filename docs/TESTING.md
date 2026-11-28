@@ -345,3 +345,39 @@ Saved Messages no ofrece reacciones emoji, así que no se muestra selector ni
 se envía nada. En grupos se usa exactamente la lista devuelta; el error
 anterior venía de enviar `"❤️"` (con selector de variación) cuando el servidor
 esperaba `"❤"` (sin él).
+
+## Envío de fotos y álbumes (0.3.43)
+
+Síntoma: al enviar imágenes desde el chat no llegaba nada. El log de TDLib
+mostraba la causa:
+
+```
+Failed to send yet unsent message ... with the error
+[Error : 400 : PHOTO_INVALID_DIMENSIONS]
+```
+
+La cámara produce JPEG de 8192×6144 y se enviaban `inputPhoto`/`inputMessagePhoto`
+sin `width` ni `height` (quedaban a 0). Telegram exige las dimensiones reales y
+que ancho + alto no supere 10000. La app ahora:
+
+- lee el tamaño con `QImageReader` y aplica la orientación EXIF;
+- reduce el lado mayor a 2560 px y reencoda solo cuando hace falta;
+- envía `width`/`height` reales en fotos, álbumes y elementos compartidos;
+- si una imagen no se puede leer, la envía como archivo en vez de fallar.
+
+Prueba headless (en el dispositivo, con TDLib local y la app/daemon parados):
+
+```bash
+SAILGRAM_LOCAL=1 harbour-sailgram --phototest <foto.jpg>
+[phototest] sending 1 photo(s)
+[phototest] delivered 1 / 1
+[phototest] PASS 1 / 1
+
+SAILGRAM_LOCAL=1 harbour-sailgram --phototest <foto1.jpg> <foto2.jpg>
+[phototest] delivered 1 / 2
+[phototest] delivered 2 / 2
+[phototest] PASS 2 / 2
+```
+
+También se verificó `[qmlcheck] 53 files, 0 errors` con el RPM 0.3.43
+instalado.

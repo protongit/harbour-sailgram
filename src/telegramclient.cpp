@@ -2,6 +2,8 @@
 #include "lottieimageprovider.h"
 
 #include <QImage>
+#include <QImageReader>
+#include <QPainter>
 #include <QUrl>
 
 #include <QCoreApplication>
@@ -63,6 +65,7 @@ TelegramClient::TelegramClient(QObject *parent)
     , m_pinnedMessageId(0)
     , m_firstUnreadMessageId(0)
     , m_autoFill(0)
+    , m_photoSeq(0)
     , m_parametersSent(false)
     , m_keySent(false)
     , m_avatarRevision(0)
@@ -2180,15 +2183,108 @@ void TelegramClient::pressBotButton(const QString &text, const QString &type, co
     }
 }
 
+// Telegram rejects photos whose dimensions don't match the uploaded file, and
+// requires width + height <= 10000. Camera photos here are 8192x6144, so send
+// them with real dimensions after baking EXIF rotation and downscaling.
+QString TelegramClient::preparePhoto(const QString &path, int *width, int *height)
+{
+    if (width)
+        *width = 0;
+    if (height)
+        *height = 0;
+
+    const QFileInfo info(path);
+    if (!info.exists() || !info.isFile())
+        return path;
+
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QSize size = reader.size();
+    const bool rotated = reader.transformation() != QImageIOHandler::TransformationNone;
+    const int maxSide = qMax(size.width(), size.height());
+    const int minSide = qMin(size.width(), size.height());
+    const bool tooLarge = !size.isValid() || maxSide > 2560
+            || info.size() > 10LL * 1024 * 1024;
+    if (!tooLarge && !rotated) {
+        if (width)
+            *width = size.width();
+        if (height)
+            *height = size.height();
+        return path;
+    }
+
+    // Telegram rejects images with a side ratio above 20:1. Send those as files.
+    if (minSide > 0 && maxSide > 20 * minSide)
+        return QString();
+
+    if (size.isValid() && maxSide > 0) {
+        QSize target = size;
+        if (maxSide > 2560)
+            target = size.scaled(2560, 2560, Qt::KeepAspectRatio);
+        reader.setScaledSize(target);
+    }
+    QImage image = reader.read();
+    if (image.isNull())
+        return QString();
+    if (qMax(image.width(), image.height()) > 2560)
+        image = image.scaled(2560, 2560, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (image.width() <= 0 || image.height() <= 0
+            || image.width() + image.height() > 10000)
+        return QString();
+
+    if (image.hasAlphaChannel()) {
+        QImage opaque(image.size(), QImage::Format_RGB32);
+        opaque.fill(Qt::white);
+        QPainter painter(&opaque);
+        painter.drawImage(0, 0, image);
+        painter.end();
+        image = opaque;
+    }
+
+    const QString dirPath = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+            + QStringLiteral("/outgoing");
+    QDir dir(dirPath);
+    if (!dir.exists() && !QDir().mkpath(dirPath))
+        return QString();
+
+    const QDateTime cutoff = QDateTime::currentDateTime().addDays(-3);
+    const QFileInfoList stale = dir.entryInfoList(QStringList() << QStringLiteral("photo-*.jpg"),
+                                                  QDir::Files);
+    for (const QFileInfo &fi : stale) {
+        if (fi.lastModified() < cutoff)
+            QFile::remove(fi.absoluteFilePath());
+    }
+
+    const QString out = dir.filePath(QStringLiteral("photo-%1-%2.jpg")
+            .arg(QDateTime::currentMSecsSinceEpoch()).arg(++m_photoSeq));
+    if (!image.save(out, "jpeg", 88))
+        return QString();
+
+    if (width)
+        *width = image.width();
+    if (height)
+        *height = image.height();
+    return out;
+}
+
 void TelegramClient::sendPhoto(const QString &path, const QString &caption)
 {
     if (!m_currentChatId)
         return;
+    int photoWidth = 0;
+    int photoHeight = 0;
+    const QString photoPath = preparePhoto(path, &photoWidth, &photoHeight);
+    if (photoPath.isEmpty() || photoWidth <= 0 || photoHeight <= 0) {
+        sendDocument(path, caption);
+        return;
+    }
     QJsonObject content;
     content.insert(QStringLiteral("@type"), QStringLiteral("inputMessagePhoto"));
     content.insert(QStringLiteral("photo"), QJsonObject{
         {QStringLiteral("@type"), QStringLiteral("inputPhoto")},
-        {QStringLiteral("photo"), inputFile(path)}});
+        {QStringLiteral("photo"), inputFile(photoPath)},
+        {QStringLiteral("width"), photoWidth},
+        {QStringLiteral("height"), photoHeight}});
     content.insert(QStringLiteral("caption"), QJsonObject{{QStringLiteral("text"), caption}});
     QJsonObject req = makeRequest(QStringLiteral("sendMessage"));
     req.insert(QStringLiteral("chat_id"), m_currentChatId);
@@ -2926,19 +3022,44 @@ void TelegramClient::sendAlbum(const QVariantList &paths, const QString &caption
 {
     if (!m_currentChatId || paths.isEmpty())
         return;
-    QJsonObject req = makeRequest(QStringLiteral("sendMessageAlbum"));
-    req.insert(QStringLiteral("chat_id"), m_currentChatId);
-    req.insert(QStringLiteral("options"), sendOptions());
     QJsonArray contents;
+    QStringList documents;
+    QString singlePath;
     for (int i = 0; i < paths.size(); ++i) {
+        const QString original = paths.at(i).toString();
+        int photoWidth = 0;
+        int photoHeight = 0;
+        const QString prepared = preparePhoto(original, &photoWidth, &photoHeight);
+        if (prepared.isEmpty() || photoWidth <= 0 || photoHeight <= 0) {
+            documents.append(original);
+            continue;
+        }
         QJsonObject content;
         content.insert(QStringLiteral("@type"), QStringLiteral("inputMessagePhoto"));
         content.insert(QStringLiteral("photo"), QJsonObject{
             {QStringLiteral("@type"), QStringLiteral("inputPhoto")},
-            {QStringLiteral("photo"), inputFile(paths.at(i).toString())}});
-        content.insert(QStringLiteral("caption"), QJsonObject{{QStringLiteral("text"), i == 0 ? caption : QString()}});
+            {QStringLiteral("photo"), inputFile(prepared)},
+            {QStringLiteral("width"), photoWidth},
+            {QStringLiteral("height"), photoHeight}});
+        content.insert(QStringLiteral("caption"), QJsonObject{
+            {QStringLiteral("text"), contents.isEmpty() ? caption : QString()}});
         contents.append(content);
+        singlePath = prepared;
     }
+    if (contents.isEmpty()) {
+        for (const QString &doc : documents)
+            sendDocument(doc, QString());
+        return;
+    }
+    if (contents.size() == 1) {
+        sendPhoto(singlePath, caption);
+        for (const QString &doc : documents)
+            sendDocument(doc, QString());
+        return;
+    }
+    QJsonObject req = makeRequest(QStringLiteral("sendMessageAlbum"));
+    req.insert(QStringLiteral("chat_id"), m_currentChatId);
+    req.insert(QStringLiteral("options"), sendOptions());
     req.insert(QStringLiteral("input_message_contents"), contents);
     sendRequest(req, [this](const QJsonObject &resp) {
         if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("messages")) {
@@ -2953,6 +3074,8 @@ void TelegramClient::sendAlbum(const QVariantList &paths, const QString &caption
             emit operationFailed(QStringLiteral("sendAlbum"), resp.value(QStringLiteral("message")).toString());
         }
     });
+    for (const QString &doc : documents)
+        sendDocument(doc, QString());
 }
 
 void TelegramClient::loadScheduledMessages()
@@ -5316,10 +5439,22 @@ void TelegramClient::sendSharedTo(qint64 chatId, const QVariantList &resources)
         } else {
             const QString path = res.value(QStringLiteral("path")).toString();
             if (mime.startsWith(QLatin1String("image/"))) {
-                content.insert(QStringLiteral("@type"), QStringLiteral("inputMessagePhoto"));
-                content.insert(QStringLiteral("photo"), QJsonObject{
-                    {QStringLiteral("@type"), QStringLiteral("inputPhoto")},
-                    {QStringLiteral("photo"), inputFile(path)}});
+                int photoWidth = 0;
+                int photoHeight = 0;
+                const QString prepared = preparePhoto(path, &photoWidth, &photoHeight);
+                if (prepared.isEmpty() || photoWidth <= 0 || photoHeight <= 0) {
+                    content.insert(QStringLiteral("@type"), QStringLiteral("inputMessageDocument"));
+                    content.insert(QStringLiteral("document"), QJsonObject{
+                        {QStringLiteral("@type"), QStringLiteral("inputDocument")},
+                        {QStringLiteral("document"), inputFile(path)}});
+                } else {
+                    content.insert(QStringLiteral("@type"), QStringLiteral("inputMessagePhoto"));
+                    content.insert(QStringLiteral("photo"), QJsonObject{
+                        {QStringLiteral("@type"), QStringLiteral("inputPhoto")},
+                        {QStringLiteral("photo"), inputFile(prepared)},
+                        {QStringLiteral("width"), photoWidth},
+                        {QStringLiteral("height"), photoHeight}});
+                }
             } else if (mime.startsWith(QLatin1String("video/"))) {
                 content.insert(QStringLiteral("@type"), QStringLiteral("inputMessageVideo"));
                 content.insert(QStringLiteral("video"), QJsonObject{
