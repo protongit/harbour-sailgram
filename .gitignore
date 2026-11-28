@@ -1,11 +1,21 @@
+# Build artefacts
 *.o
+*.moc
 moc_*
+main.moc
 Makefile
+documentation.list
+harbour-sailgram
 RPMS/
 .sfdk/
-harbour-sailgram
+daemon-build/
+shareplugin-build/
 tdlib/lib/
 tdlib/include/
-icon-source.png
 *.tar.bz2
-daemon-build/
+*.rpm
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db

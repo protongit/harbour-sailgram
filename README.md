@@ -1,4 +1,12 @@
+<p align="center">
+  <img src="icons/128x128/harbour-sailgram.png" width="128" alt="Sailgram">
+</p>
+
 # Sailgram — Cliente de Telegram para Sailfish OS
+
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+[Repositorio](https://github.com/protongit/harbour-sailgram)
+
 
 Cliente nativo de Telegram para Sailfish OS (QML/Silica + C++), construido sobre
 **TDLib**, la biblioteca oficial de Telegram. TDLib implementa el protocolo
@@ -67,16 +75,21 @@ Requisitos: Sailfish SDK con target `SailfishOS-5.1.0.11-aarch64`, TDLib
 compilado para el target (ver `scripts/build-tdlib.sh`).
 
 ```bash
-# 1. Compilar TDLib (una vez)
+# 0. Configurar el target del SDK en el proyecto (una vez)
+~/SailfishOS/bin/sfdk config target=SailfishOS-5.1.0.11-aarch64
+
+# 1. Compilar TDLib y rlottie (una vez; requiere el SDK instalado)
 ./scripts/build-tdlib.sh
 
-# 2. Compilar la app
-sg docker -c 'cd /home/user/Proyectos/SailfishOS/harbour-sailgram && \
-  DOCKER_HOST=unix:///var/run/docker.sock ~/SailfishOS/bin/sfdk \
-  -c target=SailfishOS-5.1.0.11-aarch64 build'
+# 2. Compilar la app (desde la raíz del proyecto)
+sg docker -c 'DOCKER_HOST=unix:///var/run/docker.sock \
+  ~/SailfishOS/bin/sfdk -c target=SailfishOS-5.1.0.11-aarch64 build'
 ```
 
-El RPM queda en `RPMS/`.
+`scripts/build-tdlib.sh` usa por defecto `$HOME/Proyectos/SailfishOS` para
+TDLib/rlottie y el proyecto actual como proyecto de sfdk; se pueden cambiar con
+`WORKSPACE=...`, `APP=...`, `SFDK_PROJECT=...` y `SFOS_ENGINE=...`. El RPM
+queda en `RPMS/`.
 
 ## Probar sin cuenta real (self-test headless)
 
@@ -108,16 +121,22 @@ desde una app oficial).
 ## Instalar en el dispositivo
 
 ```bash
-scp RPMS/harbour-sailgram-*.aarch64.rpm defaultuser@192.0.2.1:/home/defaultuser/
-ssh -t defaultuser@192.0.2.1 'devel-su pkcon install-local -y /home/defaultuser/harbour-sailgram-*.rpm'
+scp RPMS/harbour-sailgram-*.aarch64.rpm defaultuser@<ip-del-dispositivo>:/home/defaultuser/
+ssh -t defaultuser@<ip-del-dispositivo> \
+  'devel-su pkcon install-local -y /home/defaultuser/harbour-sailgram-*.rpm'
 ```
 
 ## Credenciales API
 
-Por defecto usa el `api_id`/`api_hash` públicos del cliente oficial de Telegram
-para Android (código fuente abierto). Puedes usar los tuyos propios de
-https://my.telegram.org editando `settings.ini` (`api_id`, `api_hash`).
+Por defecto se usa el `api_id`/`api_hash` públicos de **Telegram Desktop**
+(`api_id` 2040) como fallback para que la app arranque sin configuración. Ese
+`api_id` es compartido y Telegram puede limitarlo; para uso real/publicación
+usa tus propias credenciales de https://my.telegram.org en **Ajustes →
+Credenciales API**. El repositorio no contiene tokens de bot ni credenciales
+privadas.
 
-## Licencia
+## Licencia y terceros
 
-GPL-3.0-or-later (compatible con TDLib, que es Boost Software License 1.0).
+GPL-3.0-or-later. TDLib, rlottie, el módulo QtContacts y Qt/Sailfish se usan
+bajo sus propias licencias; ver [THIRD_PARTY.md](THIRD_PARTY.md). Sailgram no
+está afiliado a Telegram FZ-LLC; Telegram es una marca de su propietario.
