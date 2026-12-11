@@ -361,6 +361,7 @@ public:
     Q_INVOKABLE QString clipboardText() const;
     Q_INVOKABLE QString dataDir() const;
     Q_INVOKABLE bool saveFileToDownloads(int fileId, const QString &fileName);
+    Q_INVOKABLE QString saveFileToDownloadsPath(int fileId, const QString &fileName);
     QVariantList chatFolders();
     Q_INVOKABLE void setChatFolderFilter(int folderId);
 

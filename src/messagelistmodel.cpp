@@ -34,6 +34,17 @@ static QString formattedTextValue(const QJsonValue &v)
     return v.toString();
 }
 
+static bool documentIsImage(const QJsonObject &doc)
+{
+    if (doc.value(QStringLiteral("mime_type")).toString().startsWith(QLatin1String("image/")))
+        return true;
+    const QString name = doc.value(QStringLiteral("file_name")).toString().toLower();
+    return name.endsWith(QLatin1String(".jpg")) || name.endsWith(QLatin1String(".jpeg"))
+            || name.endsWith(QLatin1String(".png")) || name.endsWith(QLatin1String(".gif"))
+            || name.endsWith(QLatin1String(".webp")) || name.endsWith(QLatin1String(".bmp"))
+            || name.endsWith(QLatin1String(".heic")) || name.endsWith(QLatin1String(".heif"));
+}
+
 static QString contentTypeOf(const QJsonObject &content)
 {
     const QString t = content.value(QStringLiteral("@type")).toString();
@@ -159,6 +170,12 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
                                         ft.value(QStringLiteral("entities")).toArray());
     }
     case PhotoPathRole: {
+        if (ctype == QLatin1String("document")) {
+            const QJsonObject doc = content.value(QStringLiteral("document")).toObject();
+            if (!documentIsImage(doc))
+                return QString();
+            return mainFileId ? m_client->filePath(mainFileId) : QString();
+        }
         if (ctype != QLatin1String("photo"))
             return QString();
         const QJsonArray sizes = content.value(QStringLiteral("photo")).toObject().value(QStringLiteral("sizes")).toArray();

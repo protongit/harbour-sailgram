@@ -118,17 +118,22 @@ ApplicationWindow {
     }
 
     function checkPendingOpenChat() {
-        if (tg.authState !== "ready")
+        if (tg.authState !== "ready" || pageStack.busy)
+            return
+        // Do not consume the pending chat while the initial page is still
+        // being replaced by navigate(), or the push would be overwritten.
+        var cur = pageStack.currentPage
+        if (!cur || cur.objectName === "LoadingPage"
+                || (cur.objectName && cur.objectName.indexOf("Auth") === 0))
             return
         var id = tg.takePendingOpenChat()
         if (id !== "" && id !== "0")
             app.pendingOpenChatId = Number(id)
         if (app.pendingOpenChatId !== 0 && !pageStack.busy) {
             var pending = app.pendingOpenChatId
-            var cur = pageStack.currentPage
-            if (cur && cur.objectName === "ChatPage" && cur.chatId === pending) {
+            if (cur.objectName === "ChatPage" && cur.chatId === pending) {
                 app.pendingOpenChatId = 0
-            } else if (!cur || cur.objectName !== "ChatPage" || cur.chatId !== pending) {
+            } else {
                 app.pendingOpenChatId = 0
                 pageStack.push(Qt.resolvedUrl("pages/ChatPage.qml"), { chatId: pending })
             }
@@ -187,6 +192,7 @@ ApplicationWindow {
             }
         }
         onNotificationRequested: {
+            messengerNotification.chatId = chatId
             messengerNotification.summary = title
             messengerNotification.body = text
             messengerNotification.previewSummary = title
@@ -221,8 +227,14 @@ ApplicationWindow {
         appIcon: "/usr/share/icons/hicolor/86x86/apps/harbour-sailgram.png"
         appName: "Sailgram"
         urgency: Notification.Normal
+        property real chatId: 0
         onClicked: {
             app.requestActivate()
+            if (chatId > 0) {
+                app.pendingOpenChatId = chatId
+                openChatTimer.restart()
+                app.checkPendingOpenChat()
+            }
         }
     }
 

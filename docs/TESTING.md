@@ -381,3 +381,32 @@ SAILGRAM_LOCAL=1 harbour-sailgram --phototest <foto1.jpg> <foto2.jpg>
 
 También se verificó `[qmlcheck] 53 files, 0 errors` con el RPM 0.3.43
 instalado.
+
+## Notificaciones, reacciones y documentos (0.3.44)
+
+Tres correcciones verificadas en el dispositivo:
+
+- **Notificaciones**: al pulsar una notificación se abría la app pero no el
+  chat. El daemon solo lanzaba el invoker en `ActionInvoked` y no guardaba el
+  chat; ahora mantiene un mapa `id de notificación → chat`, abre el chat con
+  `OpenChat`/`--openchat` y marca leído si se elige esa acción. En QML se evita
+  consumir el chat pendiente mientras `LoadingPage`/las páginas de auth siguen
+  activas, porque `navigate()` podía reemplazar el chat recién abierto por la
+  lista.
+- **Reacciones**: `addMessageReaction` se enviaba, pero la UI ignoraba
+  `updateMessageInteractionInfo`, así que parecía que no pasaba nada. Ahora se
+  actualiza el mensaje en caché y el modelo, se normaliza el emoji quitando
+  U+FE0F y se alterna añadir/quitar al pulsar la reacción elegida.
+- **Imágenes como documento**: un `messageDocument` con MIME `image/*` (o
+  extensión de imagen) se muestra como foto y se abre en `MediaViewerPage`;
+  los documentos genéricos usan la ruta real devuelta por
+  `saveFileToDownloadsPath` al abrirse con el visor del sistema.
+
+Verificación:
+
+```
+[qmlcheck] 53 files, 0 errors
+```
+
+y confirmación en el teléfono de los tres flujos: notificación → chat,
+reacción enviada/retirada y apertura de imágenes enviadas sin compresión.

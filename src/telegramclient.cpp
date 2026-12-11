@@ -1013,6 +1013,16 @@ void TelegramClient::handleUpdate(const QString &type, const QJsonObject &u)
         }
         if (u.value(QStringLiteral("chat_id")).toVariant().toLongLong() == m_currentChatId)
             loadPinnedMessage();
+    } else if (type == QLatin1String("updateMessageInteractionInfo")) {
+        const qint64 chatId = u.value(QStringLiteral("chat_id")).toVariant().toLongLong();
+        const qint64 msgId = u.value(QStringLiteral("message_id")).toVariant().toLongLong();
+        if (m_messages_cache.contains(msgId)) {
+            QJsonObject msg = m_messages_cache.value(msgId);
+            msg.insert(QStringLiteral("interaction_info"), u.value(QStringLiteral("interaction_info")));
+            m_messages_cache.insert(msgId, msg);
+            if (chatId == m_currentChatId)
+                m_messages.messageChanged(msgId);
+        }
     } else if (type == QLatin1String("updateFile")) {
         processFile(u.value(QStringLiteral("file")).toObject());
     } else if (type == QLatin1String("updateUnreadChatCount")) {
@@ -3364,20 +3374,51 @@ void TelegramClient::cancelDownload(int fileId)
 
 void TelegramClient::addReaction(qint64 messageId, const QString &emoji)
 {
-    if (!m_currentChatId)
+    if (!m_currentChatId || emoji.isEmpty())
         return;
-    QJsonObject req = makeRequest(QStringLiteral("addMessageReaction"));
+
+    // Telegram expects the base emoji without the U+FE0F variation selector.
+    QString reaction = emoji;
+    reaction.remove(QChar(0xFE0F));
+
+    // Tapping the reaction already chosen by the user removes it.
+    bool chosen = false;
+    const QJsonObject msg = m_messages_cache.value(messageId);
+    const QJsonArray current = msg.value(QStringLiteral("interaction_info")).toObject()
+            .value(QStringLiteral("reactions")).toObject()
+            .value(QStringLiteral("reactions")).toArray();
+    for (const QJsonValue &v : current) {
+        const QJsonObject r = v.toObject();
+        const QJsonObject type = r.value(QStringLiteral("type")).toObject();
+        if (r.value(QStringLiteral("is_chosen")).toBool()
+                && type.value(QStringLiteral("@type")).toString() == QLatin1String("reactionTypeEmoji")
+                && type.value(QStringLiteral("emoji")).toString() == reaction) {
+            chosen = true;
+            break;
+        }
+    }
+
+    const QString method = chosen ? QStringLiteral("removeMessageReaction")
+                                  : QStringLiteral("addMessageReaction");
+    QJsonObject req = makeRequest(method);
     req.insert(QStringLiteral("chat_id"), m_currentChatId);
     req.insert(QStringLiteral("message_id"), messageId);
     req.insert(QStringLiteral("reaction_type"), QJsonObject{
         {QStringLiteral("@type"), QStringLiteral("reactionTypeEmoji")},
-        {QStringLiteral("emoji"), emoji}});
-    req.insert(QStringLiteral("is_big"), false);
-    req.insert(QStringLiteral("update_recent_reactions"), true);
-    sendRequest(req, [this](const QJsonObject &resp) {
-        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error"))
-            emit operationFailed(QStringLiteral("addReaction"),
-                                 resp.value(QStringLiteral("message")).toString());
+        {QStringLiteral("emoji"), reaction}});
+    if (!chosen) {
+        req.insert(QStringLiteral("is_big"), false);
+        req.insert(QStringLiteral("update_recent_reactions"), true);
+    }
+    sendRequest(req, [this, method, reaction](const QJsonObject &resp) {
+        if (resp.value(QStringLiteral("@type")).toString() == QLatin1String("error")) {
+            const QString error = resp.value(QStringLiteral("message")).toString();
+            qWarning() << "reaction" << method << reaction << "failed:" << error;
+            emit operationFailed(QStringLiteral("reaction"), error);
+        } else {
+            emit operationOk(method == QLatin1String("removeMessageReaction")
+                             ? QStringLiteral("reactionRemoved") : QStringLiteral("reactionAdded"));
+        }
     });
 }
 
@@ -5269,18 +5310,29 @@ QString TelegramClient::dataDir() const
 
 bool TelegramClient::saveFileToDownloads(int fileId, const QString &fileName)
 {
+    return !saveFileToDownloadsPath(fileId, fileName).isEmpty();
+}
+
+QString TelegramClient::saveFileToDownloadsPath(int fileId, const QString &fileName)
+{
     const QString src = filePath(fileId);
     if (src.isEmpty())
-        return false;
+        return QString();
     const QString destDir = QDir::homePath() + QStringLiteral("/Downloads");
     QDir().mkpath(destDir);
-    QString dest = destDir + QLatin1Char('/') + (fileName.isEmpty() ? QFileInfo(src).fileName() : fileName);
+    const QFileInfo sourceInfo(src);
+    const QString baseName = fileName.isEmpty() ? sourceInfo.completeBaseName() : QFileInfo(fileName).completeBaseName();
+    const QString suffix = fileName.isEmpty() ? sourceInfo.suffix() : QFileInfo(fileName).suffix();
+    QString dest = destDir + QLatin1Char('/') + baseName
+            + (suffix.isEmpty() ? QString() : QLatin1Char('.') + suffix);
     int n = 1;
     while (QFile::exists(dest)) {
-        const QFileInfo fi(fileName.isEmpty() ? src : fileName);
-        dest = destDir + QLatin1Char('/') + fi.baseName() + QStringLiteral("_%1.").arg(n++) + fi.suffix();
+        dest = destDir + QLatin1Char('/') + baseName + QStringLiteral("_%1").arg(n++)
+                + (suffix.isEmpty() ? QString() : QLatin1Char('.') + suffix);
     }
-    return QFile::copy(src, dest);
+    if (!QFile::copy(src, dest))
+        return QString();
+    return dest;
 }
 
 QVariantList TelegramClient::chatFolders()

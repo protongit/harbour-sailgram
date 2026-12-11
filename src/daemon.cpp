@@ -18,6 +18,7 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QTimer>
+#include <QHash>
 #include <QDebug>
 #include <functional>
 
@@ -70,6 +71,11 @@ public:
                                               QStringLiteral("org.freedesktop.Notifications"),
                                               QStringLiteral("ActionInvoked"),
                                               this, SLOT(onActionInvoked(uint, QString)));
+        QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.Notifications"),
+                                              QStringLiteral("/org/freedesktop/Notifications"),
+                                              QStringLiteral("org.freedesktop.Notifications"),
+                                              QStringLiteral("NotificationClosed"),
+                                              this, SLOT(onNotificationClosed(uint, uint)));
     }
 
     void setClient(TelegramClient *client)
@@ -151,10 +157,7 @@ public slots:
     void OpenChat(const QString &chatId)
     {
         m_pendingOpenChat = chatId;
-        QProcess::startDetached(QStringLiteral("/usr/bin/invoker"),
-                                QStringList() << QStringLiteral("--single-instance")
-                                              << QStringLiteral("--type=silica-qt5")
-                                              << QStringLiteral("/usr/bin/harbour-sailgram"));
+        launchUi(chatId.toLongLong());
     }
 
     // Test/QA hook: leave a chat pending for the UI without launching the
@@ -188,10 +191,7 @@ public slots:
     {
         if (m_client)
             m_client->setPendingShare(config);
-        QProcess::startDetached(QStringLiteral("/usr/bin/invoker"),
-                                QStringList() << QStringLiteral("--single-instance")
-                                              << QStringLiteral("--type=silica-qt5")
-                                              << QStringLiteral("/usr/bin/harbour-sailgram"));
+        launchUi(0);
     }
 
     QVariantMap TakePendingShare()
@@ -212,15 +212,39 @@ signals:
 private slots:
     void onActionInvoked(uint id, const QString &action)
     {
-        if (id == m_lastNotifId && (action == QLatin1String("default") || action.isEmpty())) {
-            QProcess::startDetached(QStringLiteral("/usr/bin/invoker"),
-                                    QStringList() << QStringLiteral("--single-instance")
-                                                  << QStringLiteral("--type=silica-qt5")
-                                                  << QStringLiteral("/usr/bin/harbour-sailgram"));
+        const qint64 chatId = m_notifChats.value(id, 0);
+        if (action == QLatin1String("mark_read")) {
+            if (chatId != 0 && m_client)
+                m_client->markChatAsRead(chatId);
+            return;
+        }
+        if (action == QLatin1String("default") || action.isEmpty()
+                || action == QLatin1String("reply")) {
+            if (chatId != 0)
+                m_pendingOpenChat = QString::number(chatId);
+            launchUi(chatId);
         }
     }
 
+    void onNotificationClosed(uint id, uint reason)
+    {
+        Q_UNUSED(reason);
+        m_notifChats.remove(id);
+    }
+
 private:
+    void launchUi(qint64 chatId)
+    {
+        QStringList args;
+        args << QStringLiteral("--single-instance")
+             << QStringLiteral("--type=silica-qt5")
+             << QStringLiteral("/usr/bin/harbour-sailgram");
+        if (chatId != 0) {
+            args << QStringLiteral("--openchat") << QString::number(chatId);
+        }
+        QProcess::startDetached(QStringLiteral("/usr/bin/invoker"), args);
+    }
+
     void publishNotification(qint64 chatId, const QString &title, const QString &text)
     {
         if (m_uiActive && chatId == m_uiOpenChat)
@@ -269,10 +293,16 @@ private:
              << hints                                // hints
              << int(0);                              // expire_timeout
         QDBusReply<uint> reply = notif.callWithArgumentList(QDBus::Block, QStringLiteral("Notify"), args);
-        if (reply.isValid())
+        if (reply.isValid()) {
             m_lastNotifId = reply.value();
-        else
+            if (chatId != 0) {
+                if (m_notifChats.size() > 64)
+                    m_notifChats.clear();
+                m_notifChats.insert(reply.value(), chatId);
+            }
+        } else {
             qWarning() << "Notification failed:" << reply.error().message();
+        }
     }
 
     TelegramClient *m_client;
@@ -280,6 +310,7 @@ private:
     qint64 m_uiOpenChat;
     bool m_uiActive;
     uint m_lastNotifId;
+    QHash<uint, qint64> m_notifChats;
 };
 
 int main(int argc, char *argv[])

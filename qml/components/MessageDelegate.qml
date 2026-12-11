@@ -17,6 +17,9 @@ Item {
 
     readonly property bool isOut: model.isOutgoing
     readonly property string ctype: model.contentType
+    readonly property bool isImageDocument: ctype === "document"
+        && ((model.mimeType !== undefined && model.mimeType.indexOf("image/") === 0)
+            || /\.(jpe?g|png|gif|webp|bmp|heic|heif)$/i.test(model.fileName || ""))
     readonly property bool isService: ctype === "service"
     readonly property bool groupChat: tg.currentChatType === "group" || tg.currentChatType === "supergroup"
     readonly property bool showSenderAvatar: !isOut && groupChat && model.showSenderAvatar === true
@@ -229,7 +232,8 @@ Item {
                             case "animation": return videoComponent
                             case "videonote": return videoComponent
                             case "sticker": return stickerComponent
-                            case "document": return documentComponent
+                            case "document": return messageRoot.isImageDocument
+                                                   ? photoComponent : documentComponent
                             case "audio": return audioComponent
                             case "voice": return voiceComponent
                             case "location": return locationComponent
@@ -444,7 +448,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                visible: model.photoPath === "" && !model.isDownloading
+                visible: model.photoPath === "" && model.thumbPath === "" && !model.isDownloading
                 color: Theme.rgba(Theme.highlightBackgroundColor, 0.5)
                 IconButton {
                     anchors.centerIn: parent
@@ -633,8 +637,9 @@ Item {
                 icon.source: model.localIsComplete ? "image://theme/icon-m-document" : "image://theme/icon-m-cloud-download"
                 onClicked: {
                     if (model.localIsComplete) {
-                        if (tg.saveFileToDownloads(model.fileId, model.fileName))
-                            Qt.openUrlExternally("file://" + tg.dataDir() + "/../Downloads/" + model.fileName)
+                        var saved = tg.saveFileToDownloadsPath(model.fileId, model.fileName)
+                        if (saved !== "")
+                            Qt.openUrlExternally("file://" + saved)
                     } else {
                         tg.downloadFile(model.fileId)
                     }
