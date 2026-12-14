@@ -63,7 +63,7 @@ class TdDBusAdapter : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.hensip.sailgram.Td")
 public:
     TdDBusAdapter(QObject *parent = nullptr)
-        : QObject(parent), m_client(nullptr), m_uiOpenChat(0), m_uiActive(false), m_lastNotifId(0)
+        : QObject(parent), m_client(nullptr), m_uiOpenChat(0), m_uiActive(false)
     {
         // Notification clicks -> bring the UI up.
         QDBusConnection::sessionBus().connect(QStringLiteral("org.freedesktop.Notifications"),
@@ -212,6 +212,10 @@ signals:
 private slots:
     void onActionInvoked(uint id, const QString &action)
     {
+        // ActionInvoked is emitted for every application's notifications.
+        // Ignore any notification that wasn't published by Sailgram.
+        if (!m_notifChats.contains(id))
+            return;
         const qint64 chatId = m_notifChats.value(id, 0);
         if (action == QLatin1String("mark_read")) {
             if (chatId != 0 && m_client)
@@ -294,12 +298,7 @@ private:
              << int(0);                              // expire_timeout
         QDBusReply<uint> reply = notif.callWithArgumentList(QDBus::Block, QStringLiteral("Notify"), args);
         if (reply.isValid()) {
-            m_lastNotifId = reply.value();
-            if (chatId != 0) {
-                if (m_notifChats.size() > 64)
-                    m_notifChats.clear();
-                m_notifChats.insert(reply.value(), chatId);
-            }
+            m_notifChats.insert(reply.value(), chatId);
         } else {
             qWarning() << "Notification failed:" << reply.error().message();
         }
@@ -309,7 +308,6 @@ private:
     QString m_pendingOpenChat;
     qint64 m_uiOpenChat;
     bool m_uiActive;
-    uint m_lastNotifId;
     QHash<uint, qint64> m_notifChats;
 };
 

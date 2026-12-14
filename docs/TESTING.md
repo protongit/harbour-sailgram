@@ -410,3 +410,21 @@ Verificación:
 
 y confirmación en el teléfono de los tres flujos: notificación → chat,
 reacción enviada/retirada y apertura de imágenes enviadas sin compresión.
+
+## Filtro de notificaciones ajenas (0.3.45)
+
+`ActionInvoked` se emite para las notificaciones de todas las aplicaciones.
+El arreglo de 0.3.44 lanzaba Sailgram aunque el `id` no fuera suyo; ahora el
+daemon ignora los ids que no estén en su mapa de notificaciones publicadas
+(incluidas las de llamadas entrantes, con chat 0).
+
+Prueba de regresión en el dispositivo, con `sailgramd` activo y Sailgram
+cerrado:
+
+```bash
+dbus-send --session --type=signal /org/freedesktop/Notifications \
+  org.freedesktop.Notifications.ActionInvoked uint32:424242 string:"default"
+# Sailgram sigue cerrado
+```
+
+y una notificación propia sigue abriendo el chat correspondiente.
